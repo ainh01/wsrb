@@ -16,6 +16,7 @@ const port = 3032 // no .env, port is fixed in code
 
 func main() {
 	store := NewStore()
+	store.StartPoolRefresher()
 
 	mux := http.NewServeMux()
 
@@ -23,6 +24,8 @@ func main() {
 	mux.HandleFunc("/api/v1/config", store.handleConfig)
 	mux.HandleFunc("/api/v1/reset", store.handleReset)
 	mux.HandleFunc("/api/catalog", store.handleCatalog)
+	mux.HandleFunc("/api/v1/servers/pool", store.handleServerPool)
+	mux.HandleFunc("/api/v1/servers/refresh", store.handleServerPoolRefresh)
 	mux.HandleFunc("/api/v1/receivers", store.handleReceivers)
 	mux.HandleFunc("/api/v1/receivers/heartbeat", store.handleReceiverHeartbeat)
 	mux.HandleFunc("/api/v1/receivers/", func(w http.ResponseWriter, r *http.Request) {

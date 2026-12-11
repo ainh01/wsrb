@@ -82,6 +82,44 @@ func (s *Store) handleCatalog(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// GET /api/v1/servers/pool — the whole pool, so a sender/main can poll
+// it and decide locally whether to hop. No forced hop: the backend only
+// suggests a better jobId (see receiver dirty / suggested_job_id).
+func (s *Store) handleServerPool(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	servers, checkedAt, errStr := s.GetPool()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"place_id":   PlaceID,
+		"checked_at": checkedAt,
+		"count":      len(servers),
+		"servers":    servers,
+		"error":      errStr,
+	})
+}
+
+// POST /api/v1/servers/refresh — refresh the pool now instead of waiting
+// for the 1-minute tick.
+func (s *Store) handleServerPoolRefresh(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	if err := s.RefreshPool(); err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	servers, checkedAt, _ := s.GetPool()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"place_id":   PlaceID,
+		"checked_at": checkedAt,
+		"count":      len(servers),
+		"servers":    servers,
+	})
+}
+
 // --- receivers ---
 
 func (s *Store) handleReceivers(w http.ResponseWriter, r *http.Request) {
@@ -240,10 +278,16 @@ func (s *Store) handleSenderPoll(w http.ResponseWriter, r *http.Request) {
 	if sender != nil && sender.Status == "done" {
 		action = "leave"
 	}
+	serverAssignment := map[string]any{"place_id": PlaceID, "pool_count": 0}
+	if batch != nil {
+		serverAssignment = s.ServerAssignment(batch.ReceiverUsername)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"sender":   sender,
 		"batch":    batch,
 		"receiver": receiver,
+		"servers":  serverAssignment,
+		"pool_url": "/api/v1/servers/pool",
 		"action":   action,
 		"trade": map[string]any{
 			"ready":                       ConfigReady(cfg),

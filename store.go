@@ -77,6 +77,11 @@ type Receiver struct {
 	Status         string    `json:"status"` // idle | waiting | doing | offline
 	CurrentBatchID *string   `json:"current_batch_id,omitempty"`
 	LastSeen       time.Time `json:"last_seen"`
+	// Stay-on job: the one jobId this receiver/main stays on. The main
+	// account is a trader too, so it has one just like any receiver.
+	AssignedJobID  string `json:"assigned_job_id,omitempty"`
+	Dirty          bool   `json:"dirty"`
+	SuggestedJobID string `json:"suggested_job_id,omitempty"`
 }
 
 type Sender struct {
@@ -254,6 +259,10 @@ type Store struct {
 	serverPolls  []ServerPoll
 	nextTrackID  int64
 	nextItemID   int64
+
+	pool          []PoolServer
+	poolCheckedAt time.Time
+	poolErr       string
 }
 
 func NewStore() *Store {
@@ -333,6 +342,9 @@ func (s *Store) Reset() {
 	s.serverPolls = nil
 	s.nextTrackID = 1
 	s.nextItemID = 1
+	s.pool = nil
+	s.poolCheckedAt = time.Time{}
+	s.poolErr = ""
 }
 
 // --- config ---
@@ -451,6 +463,17 @@ func (s *Store) ReceiverHeartbeat(username, jobID string, playerCount int) *Rece
 		r = &Receiver{Username: username, Status: "idle"}
 		s.receivers[username] = r
 	}
+	// The job the receiver reports is the job it is on. If it hopped to a
+	// suggested job, that becomes its stay-on job.
+	if r.AssignedJobID == "" {
+		r.AssignedJobID = jobID
+	} else if jobID != "" && jobID != r.AssignedJobID {
+		r.AssignedJobID = jobID
+		r.SuggestedJobID = ""
+	}
+	if r.AssignedJobID == "" {
+		s.assignPoolJobLocked(r)
+	}
 	r.JobID = jobID
 	r.PlayerCount = playerCount
 	r.FreeSlots = ServerLimit - playerCount
@@ -470,6 +493,7 @@ func (s *Store) ReceiverHeartbeat(username, jobID string, playerCount int) *Rece
 			b.Capacity = effectiveCapacity(s.config.MaxSenders, playerCount)
 		}
 	}
+	s.updateDirtyLocked(r)
 	return r
 }
 

@@ -1,6 +1,11 @@
 package main
 
-import "testing"
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+)
 
 func TestStackItems(t *testing.T) {
 	in := []TrackItem{
@@ -375,5 +380,128 @@ func TestTradeManifest(t *testing.T) {
 	_, have = s.tradeManifest("Nobody123")
 	if len(have) != 0 {
 		t.Fatalf("sender with no track should have empty manifest, got %d", len(have))
+	}
+}
+
+func TestParsePoolServers(t *testing.T) {
+	// 60 servers, playing 60..1 in shuffled order; keep the 50 least.
+	body := `{"data":[`
+	for i := 60; i >= 1; i-- {
+		if i < 60 {
+			body += ","
+		}
+		body += `{"id":"job-` + string(rune('a'+i%26)) + `","playing":` + itoaTest(i) + `,"maxPlayers":24}`
+	}
+	body += `]}`
+	servers, err := parsePoolServers([]byte(body))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if len(servers) != 50 {
+		t.Fatalf("expected 50 servers, got %d", len(servers))
+	}
+	if servers[0].Playing != 1 || servers[49].Playing != 50 {
+		t.Fatalf("first=%d last=%d, want 1/50", servers[0].Playing, servers[49].Playing)
+	}
+}
+
+func itoaTest(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	s := ""
+	for n > 0 {
+		s = string(rune('0'+n%10)) + s
+		n /= 10
+	}
+	return s
+}
+
+func TestPoolRefreshWithTestServer(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"data":[{"id":"job-low","playing":2,"maxPlayers":24},{"id":"job-high","playing":20,"maxPlayers":24}]}`))
+	}))
+	defer srv.Close()
+	old := robloxServersURL
+	robloxServersURL = srv.URL
+	defer func() { robloxServersURL = old }()
+	s := NewStore()
+	if err := s.RefreshPool(); err != nil {
+		t.Fatalf("refresh: %v", err)
+	}
+	servers, _, _ := s.GetPool()
+	if len(servers) != 2 || servers[0].JobID != "job-low" {
+		t.Fatalf("pool = %+v, want job-low first", servers)
+	}
+}
+
+func setPool(t *testing.T, s *Store) {
+	t.Helper()
+	s.pool = []PoolServer{
+		{JobID: "job-a", Playing: 3, MaxPlayers: 24},
+		{JobID: "job-b", Playing: 5, MaxPlayers: 24},
+		{JobID: "job-c", Playing: 20, MaxPlayers: 24},
+	}
+	s.poolCheckedAt = time.Now()
+}
+
+func TestDirtyAndSuggest(t *testing.T) {
+	s := NewStore()
+	setReceivers(t, s, "Main1", "Extra1")
+	setPool(t, s)
+	// Main1 is on job-a with 20 players and 2 senders in its batch:
+	// other = 20 - 1 - 2 = 17 -> dirty, suggest the least-player free job.
+	s.ReceiverHeartbeat("Main1", "job-a", 20)
+	s.RegisterSender("S1")
+	s.RegisterSender("S2")
+	s.ReceiverHeartbeat("Main1", "job-a", 20)
+	r := s.receivers["Main1"]
+	if !r.Dirty {
+		t.Fatalf("expected dirty, got %+v", r)
+	}
+	if r.SuggestedJobID != "job-b" {
+		t.Fatalf("suggested = %q, want job-b", r.SuggestedJobID)
+	}
+	if r.AssignedJobID != "job-a" {
+		t.Fatalf("stay-on job should not change by itself, got %q", r.AssignedJobID)
+	}
+	// Client hops to the suggestion: heartbeat with the new job clears it.
+	s.ReceiverHeartbeat("Main1", "job-b", 5)
+	r = s.receivers["Main1"]
+	if r.Dirty || r.SuggestedJobID != "" || r.AssignedJobID != "job-b" {
+		t.Fatalf("after hop: %+v", r)
+	}
+}
+
+func TestDirtyNotWhileDoing(t *testing.T) {
+	s := NewStore()
+	setReceivers(t, s, "Main1")
+	setPool(t, s)
+	s.ReceiverHeartbeat("Main1", "job-a", 20)
+	b, _, _ := s.RegisterSender("S1")
+	if _, err := s.StartBatch(b.ReceiverUsername, b.ID); err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	s.ReceiverHeartbeat("Main1", "job-a", 20)
+	r := s.receivers["Main1"]
+	if !r.Dirty {
+		t.Fatalf("expected dirty")
+	}
+	if r.SuggestedJobID != "" {
+		t.Fatalf("no suggestion while doing, got %q", r.SuggestedJobID)
+	}
+}
+
+func TestNotDirtyBelowThreshold(t *testing.T) {
+	s := NewStore()
+	setReceivers(t, s, "Main1")
+	setPool(t, s)
+	s.ReceiverHeartbeat("Main1", "job-a", 18)
+	s.RegisterSender("S1")
+	s.RegisterSender("S2")
+	s.ReceiverHeartbeat("Main1", "job-a", 18)
+	if r := s.receivers["Main1"]; r.Dirty {
+		t.Fatalf("other = 18-1-2 = 15, should not be dirty: %+v", r)
 	}
 }

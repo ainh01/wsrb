@@ -64,7 +64,33 @@ carries the same `ready` flag in its `trade` object.
 the sole gate: if it is selected, it goes in `have`. A selected item
 the sender does not own just produces nothing.
 
-## Trade to Main
+## Server pool — 50 least-player servers, checked every minute
+
+Place `127888232241302`. Every minute the backend fetches
+`games.roblox.com/v1/games/<place>/servers/Public?sortOrder=Asc&limit=100`,
+sorts by player count and keeps the 50 least-player servers in RAM.
+A failed fetch keeps the old pool and logs the error.
+
+- `GET /api/v1/servers/pool` — the whole pool: `place_id`, `checked_at`,
+  `count`, and each server's `job_id`, `playing`, `max_players`,
+  `assigned_to`, `dirty`. A sender/main polls this and decides locally
+  whether to hop. `POST /api/v1/servers/refresh` refreshes now.
+- Every receiver/main has exactly one stay-on job (`assigned_job_id`).
+  The main account is a trader too, so it has one just like any receiver.
+  The job a receiver reports in its heartbeat is its stay-on job; if it
+  hops to a suggested job, that becomes the new stay-on job.
+- Dirty: a server is dirty when 17+ other players are in it — other
+  players are everyone except the receiver/main and our senders in its
+  current batch. When dirty, the backend only *suggests* a better job
+  (`suggested_job_id`, the least-player pool server no other receiver is
+  staying on and with fewer than 17 players). It never changes the
+  stay-on job while a batch is doing. The sender/main decides locally
+  from the pool whether to hop.
+- The sender poll carries the batch receiver's `servers` object
+  (`assigned_job_id`, `dirty`, `suggested_job_id`, `pool_count`,
+  `checked_at`) plus `pool_url`.
+
+
 
 Config is the wsr b.org page, minus the removed fields: no private server
 link(s), no trade-server retry. Max senders 1–20 (default 10), server limit 24.
@@ -108,6 +134,8 @@ Type them on `/trackstat` or use “Fill demo accounts”.
 ## API
 
 ```
+GET  /api/v1/servers/pool                    # 50 least-player servers, checked every minute
+POST /api/v1/servers/refresh                 # refresh the pool now
 GET  /api/catalog                          # real catalog + trade rules for the picker
 GET  /api/v1/config                          # {"config": {...}, "ready": bool}
 PUT  /api/v1/config
