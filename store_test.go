@@ -286,12 +286,56 @@ func TestCatalog(t *testing.T) {
 	}
 }
 
+func TestDefaultConfigTicks(t *testing.T) {
+	c := defaultConfig()
+	if c.MainReceiver != "" || len(c.ExtraReceivers) != 0 {
+		t.Errorf("default should have no receivers, got %q %v", c.MainReceiver, c.ExtraReceivers)
+	}
+	wantUnits := map[string]bool{"Soul King": true, "Absolute Despair": true, "Final Moon Fang": true, "Number One Hero": true, "Crimson Lioness": true}
+	if len(c.UnitsToSend) != len(wantUnits) {
+		t.Fatalf("default units = %v, want the 5 Divine/Secret fighters", c.UnitsToSend)
+	}
+	for _, n := range c.UnitsToSend {
+		if !wantUnits[n] {
+			t.Errorf("default units should only be Divine/Secret fighters, got %q", n)
+		}
+	}
+	wantPets := map[string]bool{"Wish Dragon": true, "Cursed Queen": true, "Ten-Tails": true}
+	if len(c.PetsToSend) != len(wantPets) {
+		t.Fatalf("default pets = %v, want Wish Dragon/Cursed Queen/Ten-Tails", c.PetsToSend)
+	}
+	for _, n := range c.PetsToSend {
+		if !wantPets[n] {
+			t.Errorf("default pets should only be Divine/Secret pets, got %q", n)
+		}
+	}
+	wantGear := map[int]bool{7: true, 8: true}
+	if len(c.GearRaritiesToSend) != 2 {
+		t.Fatalf("default gear = %v, want [7 8]", c.GearRaritiesToSend)
+	}
+	for _, r := range c.GearRaritiesToSend {
+		if !wantGear[r] {
+			t.Errorf("default gear should only be Secret/Divine, got %d", r)
+		}
+	}
+	if len(c.StacksToSend) != 1 || c.StacksToSend[0] != "BEAST EGG" {
+		t.Errorf("default stacks = %v, want [BEAST EGG]", c.StacksToSend)
+	}
+}
+
 func TestConfigReady(t *testing.T) {
 	if ConfigReady(defaultConfig()) {
-		t.Errorf("empty config should not be ready")
+		t.Errorf("default config should not be ready (no receiver)")
 	}
 	c := defaultConfig()
 	c.MainReceiver = "Someone"
+	if !ConfigReady(c) {
+		t.Errorf("receiver + default ticked items should be ready")
+	}
+	c.UnitsToSend = []string{}
+	c.PetsToSend = []string{}
+	c.GearRaritiesToSend = []int{}
+	c.StacksToSend = []string{}
 	if ConfigReady(c) {
 		t.Errorf("receiver with no items should not be ready")
 	}
@@ -348,8 +392,28 @@ func TestUpdateConfigRejectsCatalog(t *testing.T) {
 
 func TestTradeManifest(t *testing.T) {
 	s := NewStore()
-	// Default config is empty: nothing wanted, nothing to trade, no error.
+	// Default config is ticked (Divine/Secret + BEAST EGG): DemoFarmer01
+	// owns Wish Dragon, BEAST EGG and Divine gear, so those are in `have`.
 	wanted, have := s.tradeManifest("DemoFarmer01")
+	names := map[string]bool{}
+	for _, it := range have {
+		names[it.Item] = true
+	}
+	for _, want := range []string{"Wish Dragon", "BEAST EGG", "Divine"} {
+		if !names[want] {
+			t.Fatalf("default manifest should include %s, got %+v", want, have)
+		}
+	}
+	// An explicit empty config: nothing wanted, nothing to trade, no error.
+	empty := s.GetConfig()
+	empty.UnitsToSend = []string{}
+	empty.PetsToSend = []string{}
+	empty.GearRaritiesToSend = []int{}
+	empty.StacksToSend = []string{}
+	if err := s.UpdateConfig(empty); err != nil {
+		t.Fatalf("empty config: %v", err)
+	}
+	wanted, have = s.tradeManifest("DemoFarmer01")
 	if len(wanted) != 0 || len(have) != 0 {
 		t.Fatalf("empty config should give empty manifest, got wanted=%d have=%d", len(wanted), len(have))
 	}
@@ -363,7 +427,7 @@ func TestTradeManifest(t *testing.T) {
 		t.Fatalf("update config: %v", err)
 	}
 	_, have = s.tradeManifest("DemoFarmer01")
-	names := map[string]bool{}
+	names = map[string]bool{}
 	for _, it := range have {
 		names[it.Item] = true
 	}

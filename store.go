@@ -40,17 +40,34 @@ type Config struct {
 	LeaveWhenNothingToTrade bool     `json:"leave_when_nothing_to_trade"`
 }
 
+// Default tick: Divine and Secret in every type, plus BEAST EGG.
+// Derived from the catalog, so the defaults always match it. No receiver
+// is set by default, so a fresh config is still not ready.
 func defaultConfig() Config {
-	return Config{
+	c := Config{
 		MainReceiver:            "",
 		ExtraReceivers:          []string{},
 		UnitsToSend:             []string{},
 		PetsToSend:              []string{},
 		GearRaritiesToSend:      []int{},
-		StacksToSend:            []string{},
+		StacksToSend:            []string{"BEAST EGG"},
 		MaxSenders:              10,
 		LeaveWhenNothingToTrade: true,
 	}
+	for _, it := range ItemCatalog() {
+		if it.Tier != "Divine" && it.Tier != "Secret" {
+			continue
+		}
+		switch it.Kind {
+		case "char":
+			c.UnitsToSend = append(c.UnitsToSend, it.Name)
+		case "pet":
+			c.PetsToSend = append(c.PetsToSend, it.Name)
+		case "gear":
+			c.GearRaritiesToSend = append(c.GearRaritiesToSend, it.Rarity)
+		}
+	}
+	return c
 }
 
 // ConfigReady is true only when at least one receiver is set and at least

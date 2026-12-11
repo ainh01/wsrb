@@ -52,8 +52,10 @@ grouped by tier, rarest first. No input box for item names anywhere.
 Config fields: `units_to_send` (char names), `pets_to_send` (pet names),
 `gear_rarities_to_send` (ints 4..8), `stacks_to_send` (e.g. `BEAST EGG`).
 `PUT /api/v1/config` rejects any name not in the catalog, naming the
-offender. Default config is empty: no receivers, nothing selected.
-An empty config is legal and sends nothing.
+offender. Default tick: Divine and Secret in every type — the 5 Divine /
+Secret fighters, Wish Dragon / Cursed Queen / Ten-Tails, gear rarities
+7 and 8 — plus BEAST EGG. No receiver is set by default, so a fresh
+config is still not ready. An empty config is legal and sends nothing.
 
 `GET /api/v1/config` returns `{"config": {...}, "ready": true|false}`.
 `ready` is true only when at least one receiver is set and at least
