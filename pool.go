@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -175,13 +176,22 @@ func (s *Store) hasDoingBatchLocked(username string) bool {
 }
 
 // bestPoolJobLocked picks the least-player pool server that no other
-// receiver is staying on and that is not dirty on arrival (playing < 17,
-// so the other-player count there starts below the dirty line).
-func (s *Store) bestPoolJobLocked(except string) string {
+// receiver is staying on (or has already been suggested to — two receivers
+// must never be sent to the same free job) and that is not dirty on
+// arrival (playing < 17, so the other-player count there starts below the
+// dirty line). forUsername is the receiver asking: its own stay-on job
+// (except) and its own suggestion never block it.
+func (s *Store) bestPoolJobLocked(except, forUsername string) string {
 	taken := map[string]bool{}
 	for _, r := range s.receivers {
+		if strings.EqualFold(r.Username, forUsername) {
+			continue
+		}
 		if r.AssignedJobID != "" {
 			taken[r.AssignedJobID] = true
+		}
+		if r.SuggestedJobID != "" {
+			taken[r.SuggestedJobID] = true
 		}
 	}
 	for _, p := range s.pool {
@@ -208,13 +218,46 @@ func (s *Store) updateDirtyLocked(r *Receiver) {
 		r.SuggestedJobID = ""
 		return
 	}
-	r.SuggestedJobID = s.bestPoolJobLocked(r.AssignedJobID)
+	r.SuggestedJobID = s.bestPoolJobLocked(r.AssignedJobID, r.Username)
+}
+
+// jobTakenByOtherLocked reports whether another receiver is staying on jobID.
+func (s *Store) jobTakenByOtherLocked(username, jobID string) bool {
+	if jobID == "" {
+		return false
+	}
+	for _, r := range s.receivers {
+		if !strings.EqualFold(r.Username, username) && r.AssignedJobID == jobID {
+			return true
+		}
+	}
+	return false
+}
+
+// updateConflictLocked enforces one receiver = one server. A receiver is
+// in conflict when another receiver is staying on its stay-on job or on
+// the job it is actually on right now — even when the server is not
+// dirty. A conflicted receiver gets a suggestion to a free server to hop
+// to. Nothing changes while a batch is doing: the conflict is reported,
+// the suggestion waits until the batch finishes.
+func (s *Store) updateConflictLocked(r *Receiver) {
+	r.Conflict = s.jobTakenByOtherLocked(r.Username, r.AssignedJobID) ||
+		s.jobTakenByOtherLocked(r.Username, r.JobID)
+	if !r.Conflict {
+		return
+	}
+	if s.hasDoingBatchLocked(r.Username) {
+		return
+	}
+	if r.SuggestedJobID == "" {
+		r.SuggestedJobID = s.bestPoolJobLocked(r.AssignedJobID, r.Username)
+	}
 }
 
 // assignPoolJobLocked gives a receiver its stay-on job: the least-player
 // pool server no other receiver is staying on. Empty when the pool is empty.
 func (s *Store) assignPoolJobLocked(r *Receiver) {
-	r.AssignedJobID = s.bestPoolJobLocked("")
+	r.AssignedJobID = s.bestPoolJobLocked("", r.Username)
 }
 
 // ServerAssignment is the stay-on state a sender/main reads from a poll.
@@ -232,6 +275,7 @@ func (s *Store) ServerAssignment(username string) map[string]any {
 	}
 	out["assigned_job_id"] = r.AssignedJobID
 	out["dirty"] = r.Dirty
+	out["conflict"] = r.Conflict
 	out["suggested_job_id"] = r.SuggestedJobID
 	return out
 }

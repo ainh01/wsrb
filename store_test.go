@@ -597,3 +597,108 @@ func TestWhoAmI(t *testing.T) {
 		t.Fatalf("Main1 after registering = %+v, want receiver", got)
 	}
 }
+
+func TestReceiverConflictSameServer(t *testing.T) {
+	s := NewStore()
+	setReceivers(t, s, "Main1", "Extra1")
+	setPool(t, s)
+	// Both receivers land in the same server, non-dirty (2 players).
+	s.ReceiverHeartbeat("Main1", "job-shared", 2)
+	r := s.receivers["Main1"]
+	if r.Conflict || r.SuggestedJobID != "" || r.AssignedJobID != "job-shared" {
+		t.Fatalf("Main1 first on the server: %+v", r)
+	}
+	s.ReceiverHeartbeat("Extra1", "job-shared", 2)
+	r = s.receivers["Extra1"]
+	if !r.Conflict {
+		t.Fatalf("Extra1 on Main1's server should be in conflict, got %+v", r)
+	}
+	if r.SuggestedJobID == "" || r.SuggestedJobID == "job-shared" {
+		t.Fatalf("Extra1 should be suggested a different free server, got %q", r.SuggestedJobID)
+	}
+	if r.AssignedJobID == "job-shared" {
+		t.Fatalf("taken job must never be pinned, got %+v", r)
+	}
+	// Main1 is untouched: still on the server, no suggestion.
+	if r := s.receivers["Main1"]; r.Conflict || r.SuggestedJobID != "" {
+		t.Fatalf("Main1 should keep the server, got %+v", r)
+	}
+	// Extra1 hops to the suggestion: conflict clears, it pins there.
+	suggested := s.receivers["Extra1"].SuggestedJobID
+	s.ReceiverHeartbeat("Extra1", suggested, 2)
+	r = s.receivers["Extra1"]
+	if r.Conflict || r.SuggestedJobID != "" || r.AssignedJobID != suggested {
+		t.Fatalf("after hop: %+v", r)
+	}
+}
+
+func TestConflictDifferentSuggestions(t *testing.T) {
+	s := NewStore()
+	setReceivers(t, s, "Main1", "Extra1", "Extra2")
+	setPool(t, s)
+	s.ReceiverHeartbeat("Main1", "job-shared", 2)
+	s.ReceiverHeartbeat("Extra1", "job-shared", 2)
+	s.ReceiverHeartbeat("Extra2", "job-shared", 2)
+	s1 := s.receivers["Extra1"].SuggestedJobID
+	s2 := s.receivers["Extra2"].SuggestedJobID
+	if s1 == "" || s2 == "" || s1 == s2 {
+		t.Fatalf("conflicted receivers need different free suggestions, got %q and %q", s1, s2)
+	}
+}
+
+func TestConflictAlreadyPinned(t *testing.T) {
+	s := NewStore()
+	setReceivers(t, s, "Main1", "Extra1")
+	setPool(t, s)
+	s.ReceiverHeartbeat("Main1", "job-shared", 2)
+	// A collision that already happened before this fix: Extra1 pinned
+	// to the same job. The next heartbeat must still separate them.
+	s.receivers["Extra1"] = &Receiver{Username: "Extra1", Status: "idle", AssignedJobID: "job-shared"}
+	s.ReceiverHeartbeat("Extra1", "job-shared", 2)
+	r := s.receivers["Extra1"]
+	if !r.Conflict || r.SuggestedJobID == "" || r.SuggestedJobID == "job-shared" {
+		t.Fatalf("already-pinned collision should suggest a free server, got %+v", r)
+	}
+}
+
+func TestConflictNotWhileDoing(t *testing.T) {
+	s := NewStore()
+	setReceivers(t, s, "Main1", "Extra1")
+	setPool(t, s)
+	s.pool = append(s.pool, PoolServer{JobID: "job-d", Playing: 7, MaxPlayers: 24})
+	// Main1 at 23 players: its batch capacity is 1, so S1 fills it and
+	// S2 lands on Extra1's batch.
+	s.ReceiverHeartbeat("Main1", "job-a", 23)
+	if _, _, errStr := s.RegisterSender("S1"); errStr != "" {
+		t.Fatalf("register S1: %s", errStr)
+	}
+	b2, _, errStr := s.RegisterSender("S2")
+	if errStr != "" {
+		t.Fatalf("register S2: %s", errStr)
+	}
+	if b2.ReceiverUsername != "Extra1" {
+		t.Fatalf("S2 should go to Extra1, got %s", b2.ReceiverUsername)
+	}
+	if _, err := s.StartBatch(b2.ReceiverUsername, b2.ID); err != nil {
+		t.Fatalf("start extra batch: %v", err)
+	}
+	// Extra1 is doing and lands on Main1's server: conflict is reported,
+	// but no suggestion while the batch is doing.
+	s.ReceiverHeartbeat("Extra1", "job-a", 2)
+	r := s.receivers["Extra1"]
+	if !r.Conflict {
+		t.Fatalf("expected conflict, got %+v", r)
+	}
+	if r.SuggestedJobID != "" {
+		t.Fatalf("no suggestion while doing, got %q", r.SuggestedJobID)
+	}
+	// Batch finishes: the next heartbeat suggests a free server.
+	if _, err := s.ReportSender("S2", b2.ID, "traded", nil); err != nil {
+		t.Fatalf("report: %v", err)
+	}
+	s.ReceiverHeartbeat("Extra1", "job-a", 2)
+	r = s.receivers["Extra1"]
+	if !r.Conflict || r.SuggestedJobID == "" || r.SuggestedJobID == "job-a" {
+		t.Fatalf("after batch, conflict should suggest a free server, got %+v", r)
+	}
+}

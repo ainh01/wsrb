@@ -104,9 +104,17 @@ A failed fetch keeps the old pool and logs the error.
   staying on and with fewer than 17 players). It never changes the
   stay-on job while a batch is doing. The sender/main decides locally
   from the pool whether to hop.
+- One receiver = one server. A heartbeat that reports a job another
+  receiver is already staying on is never pinned to that job, and a
+  receiver whose stay-on job (or the job it is actually on) is shared
+  with another receiver is in `conflict` — even when the server is not
+  dirty. A conflicted receiver is suggested a free server to hop to,
+  and two conflicted receivers never get the same suggestion. The
+  conflict is reported (not the suggestion) while a batch is doing; the
+  suggestion comes on the next heartbeat after the batch finishes.
 - The sender poll carries the batch receiver's `servers` object
-  (`assigned_job_id`, `dirty`, `suggested_job_id`, `pool_count`,
-  `checked_at`) plus `pool_url`.
+  (`assigned_job_id`, `dirty`, `conflict`, `suggested_job_id`,
+  `pool_count`, `checked_at`) plus `pool_url`.
 
 
 

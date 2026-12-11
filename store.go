@@ -99,6 +99,11 @@ type Receiver struct {
 	AssignedJobID  string `json:"assigned_job_id,omitempty"`
 	Dirty          bool   `json:"dirty"`
 	SuggestedJobID string `json:"suggested_job_id,omitempty"`
+	// Conflict: another receiver is staying on this receiver's server
+	// (its stay-on job or the job it is actually on right now).
+	// One receiver = one server, so a conflicted receiver is suggested
+	// a free server to hop to, even when the server is not dirty.
+	Conflict bool `json:"conflict,omitempty"`
 }
 
 type Sender struct {
@@ -533,14 +538,21 @@ func (s *Store) ReceiverHeartbeat(username, jobID string, playerCount int) *Rece
 		s.receivers[username] = r
 	}
 	// The job the receiver reports is the job it is on. If it hopped to a
-	// suggested job, that becomes its stay-on job.
-	if r.AssignedJobID == "" {
+	// suggested job, that becomes its stay-on job — unless another receiver
+	// is already staying on that job: one receiver = one server, so a
+	// reported job that is taken is never pinned. The conflict check
+	// below suggests a free server to hop to instead.
+	reportedTaken := s.jobTakenByOtherLocked(username, jobID)
+	switch {
+	case reportedTaken:
+		// Keep the old stay-on job (or none).
+	case r.AssignedJobID == "":
 		r.AssignedJobID = jobID
-	} else if jobID != "" && jobID != r.AssignedJobID {
+	case jobID != "" && jobID != r.AssignedJobID:
 		r.AssignedJobID = jobID
 		r.SuggestedJobID = ""
 	}
-	if r.AssignedJobID == "" {
+	if r.AssignedJobID == "" && !reportedTaken {
 		s.assignPoolJobLocked(r)
 	}
 	r.JobID = jobID
@@ -563,6 +575,7 @@ func (s *Store) ReceiverHeartbeat(username, jobID string, playerCount int) *Rece
 		}
 	}
 	s.updateDirtyLocked(r)
+	s.updateConflictLocked(r)
 	return r
 }
 
