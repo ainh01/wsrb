@@ -569,3 +569,30 @@ func TestNotDirtyBelowThreshold(t *testing.T) {
 		t.Fatalf("other = 18-1-2 = 15, should not be dirty: %+v", r)
 	}
 }
+
+func TestWhoAmI(t *testing.T) {
+	s := NewStore()
+	setReceivers(t, s, "Main1", "Extra1")
+	if got := s.WhoAmI("Main1"); got.Role != "receiver" || !got.IsReceiver || got.IsSender {
+		t.Fatalf("Main1 = %+v, want receiver", got)
+	}
+	if got := s.WhoAmI("extra1"); got.Role != "receiver" {
+		t.Fatalf("extra1 (case-insensitive) = %+v, want receiver", got)
+	}
+	if got := s.WhoAmI("Nobody"); got.Role != "neither" {
+		t.Fatalf("Nobody = %+v, want neither", got)
+	}
+	if _, _, errStr := s.RegisterSender("S1"); errStr != "" {
+		t.Fatalf("register: %s", errStr)
+	}
+	if got := s.WhoAmI("S1"); got.Role != "sender" || !got.IsSender || got.Batch == nil {
+		t.Fatalf("S1 = %+v, want sender with a batch", got)
+	}
+	// Main is a trader too: it can also register as a sender.
+	if _, _, errStr := s.RegisterSender("Main1"); errStr != "" {
+		t.Fatalf("register main: %s", errStr)
+	}
+	if got := s.WhoAmI("Main1"); got.Role != "both" {
+		t.Fatalf("Main1 after registering = %+v, want both", got)
+	}
+}

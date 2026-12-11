@@ -372,6 +372,20 @@ func (s *Store) handleSendersList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.ListSenders())
 }
 
+// GET /api/v1/whoami?username=X — "am I a sender or a receiver?"
+func (s *Store) handleWhoAmI(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	username := strings.TrimSpace(r.URL.Query().Get("username"))
+	if username == "" {
+		writeErr(w, http.StatusBadRequest, "username is required")
+		return
+	}
+	writeJSON(w, http.StatusOK, s.WhoAmI(username))
+}
+
 // --- tracks ---
 
 // POST /api/v1/tracks — executor posts a scan. Items are stacked by variant

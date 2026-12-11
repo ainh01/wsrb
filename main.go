@@ -39,6 +39,7 @@ func main() {
 		}
 		http.NotFound(w, r)
 	})
+	mux.HandleFunc("/api/v1/whoami", store.handleWhoAmI)
 	mux.HandleFunc("/api/v1/senders/register", store.handleSenderRegister)
 	mux.HandleFunc("/api/v1/senders", store.handleSendersList)
 	mux.HandleFunc("/api/v1/senders/", func(w http.ResponseWriter, r *http.Request) {
