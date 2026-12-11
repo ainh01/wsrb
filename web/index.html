@@ -3,34 +3,25 @@
 <div class="topbar"><span class="brand">wsrb.org</span><a class="active" href="/">Trade to Main</a><a href="/trackstat">Trackstat</a></div>
 <div class="wrap">
 <h1>Trade to Main</h1>
-<p class="sub">Automatically transfer valuable items to your main or extra receivers in a public server.</p>
-<p class="muted">No level gate — Level 25 is only an achievement, not a trade requirement. All choices below come from the real game catalog (<code>/api/catalog</code>). Items the game refuses to trade are greyed out and can't be picked.</p>
+<p class="sub">Automatically transfer items to your main or extra receivers in a public server.</p>
+<p><b>EVERY ITEM BELOW CAN BE TRADED.</b></p>
 <div id="msg"></div>
 
-<div class="card"><h2>1. Main account (username)</h2>
-<p>Your main Roblox username (not display name). Leave empty to disable trading.</p>
-<input type="text" id="main" placeholder="YoOliviaMiller66061">
-<p class="muted">A Roblox username: 3 to 20 letters, digits or _.</p></div>
+<div class="card"><h2>Receivers</h2>
+<p>Main receiver (username, not display name).</p>
+<input type="text" id="main" placeholder="Main receiver">
+<p>Extra receivers (usernames, comma separated). Each receiver is on its own public server.</p>
+<input type="text" id="extra" placeholder="Extra receivers">
+<p class="err" id="noReceiver" hidden>NO RECEIVER SET — add a main receiver before senders can trade.</p>
+<p class="muted" id="readyLine"></p></div>
 
-<div class="card"><h2>Extra receivers (optional usernames)</h2>
-<p>Additional receiver usernames, comma separated. Each receiver is on its own public server.</p>
-<input type="text" id="extra" placeholder="ItsWilliamMiller424"></div>
+<div class="card"><h2>Fighters</h2><div id="fighters"></div></div>
 
-<div class="card"><h2>Fighters to send</h2>
-<p class="muted">Only rarity 1–3 fighters and limited rarity-4 fighters are tradeable. Born Secret / Divine fighters (Soul King, Crimson Lioness, Number One Hero, Final Moon Fang, Absolute Despair) are <b>not</b> tradeable. A fighter also needs a duplicate (count ≥ 2) to trade.</p>
-<div id="fighters"></div></div>
+<div class="card"><h2>Pets</h2><div id="pets"></div></div>
 
-<div class="card"><h2>Pets to send</h2>
-<p class="muted">Pets must be unequipped to trade. Rarity 5 = Secret, 6 = Divine.</p>
-<div id="pets"></div></div>
+<div class="card"><h2>Gear</h2><div id="gear"></div></div>
 
-<div class="card"><h2>Gear rarities to send</h2>
-<p class="muted">Gear is tradeable from Legendary (rarity 4) up, unworn and not smith-pending. Salvage shown per rarity.</p>
-<div id="gear"></div></div>
-
-<div class="card"><h2>Stacks to send</h2>
-<p class="muted">Eggs, loot bags, tokens, keys and vouchers.</p>
-<div id="stacks"></div></div>
+<div class="card"><h2>Items</h2><div id="stacks"></div></div>
 
 <div class="card"><h2>Max senders in public server at once (1–20)</h2>
 <p>Max sender accounts allowed in the public server at once. Batch is 10 at a time, or fewer if the server can't hold that many: min(10, max senders, 24 − player count).</p>
@@ -42,75 +33,59 @@
 <p class="muted">Reset server clears all data in RAM — config back to defaults, receivers, batches, senders, users, servers and all tracks. It cannot be undone.</p>
 </div>
 <script>
-let cfg=null, catalog=[];
-const GROUP_ORDER=["Roster 1","Roster 2","Healer","Tank","Roster 5","Limited","Roster 6","Roster 7","Roster 8","Born"];
-function rarityLabel(it){
-  if(it.kind==="char" && it.rarity===8) return "Secret";
-  if(it.kind==="char" && it.rarity===9) return "Divine";
-  if(it.kind==="pet" && it.rarity===5) return "Secret";
-  if(it.kind==="pet" && it.rarity===6) return "Divine";
-  if(it.kind==="gear" && it.rarity===7) return "Secret";
-  if(it.kind==="gear" && it.rarity===8) return "Divine";
-  return "R"+it.rarity;
+let cfg=null, catalog=[], tierColors={};
+const TIER_ORDER=["Divine","Secret","Limited","Mythic","Legendary","Epic","Rare"];
+const GEAR_ORDER=["Legendary","Mythic","Limited","Secret","Divine"];
+function toggleIn(list, val, on){
+  const i=list.indexOf(val);
+  if(on && i<0) list.push(val);
+  if(!on && i>=0) list.splice(i,1);
 }
 function chip(it, checked, onToggle){
   const lab=document.createElement("label");
-  lab.className="chip"+(checked?" on":"")+(!it.tradeable?" off":"");
-  lab.title=it.note||"";
+  lab.className="chip"+(checked?" on":"");
   const cb=document.createElement("input");
-  cb.type="checkbox"; cb.checked=!!checked; cb.disabled=!it.tradeable;
-  cb.style.marginRight="6px";
+  cb.type="checkbox"; cb.checked=!!checked; cb.style.marginRight="6px";
   cb.onchange=()=>{onToggle(it, cb.checked); lab.classList.toggle("on", cb.checked);};
   lab.appendChild(cb);
   lab.appendChild(document.createTextNode(it.name+" "));
-  const pill=document.createElement("span"); pill.className="pill"; pill.textContent=rarityLabel(it);
+  const pill=document.createElement("span"); pill.className="pill"; pill.textContent=it.tier;
+  if(tierColors[it.tier]) pill.style.borderColor="#"+tierColors[it.tier];
   lab.appendChild(pill);
-  if(!it.tradeable){const s=document.createElement("span"); s.className="muted"; s.textContent=" not tradeable"; lab.appendChild(s);}
-  if(it.note){const s=document.createElement("span"); s.className="muted"; s.textContent=" · "+it.note; lab.appendChild(s);}
   return lab;
 }
-function toggleIn(list, name, on){
-  const i=list.indexOf(name);
-  if(on && i<0) list.push(name);
-  if(!on && i>=0) list.splice(i,1);
+function tierSection(box, items, order, getChecked, onToggle){
+  order.forEach(tier=>{
+    const group=items.filter(i=>i.tier===tier);
+    if(!group.length) return;
+    const h=document.createElement("h3"); h.textContent=tier; box.appendChild(h);
+    const chips=document.createElement("div"); chips.className="chips";
+    group.forEach(it=>chips.appendChild(chip(it, getChecked(it), onToggle)));
+    box.appendChild(chips);
+  });
 }
 function renderCatalog(){
   const fighters=document.getElementById("fighters"); fighters.innerHTML="";
-  const groups={};
-  catalog.filter(i=>i.kind==="char").forEach(it=>{(groups[it.group]=groups[it.group]||[]).push(it);});
-  GROUP_ORDER.forEach(g=>{
-    if(!groups[g]) return;
-    const det=document.createElement("details");
-    det.open=(g==="Roster 1"||g==="Roster 2");
-    const sum=document.createElement("summary");
-    sum.textContent=g+" ("+groups[g].length+")";
-    sum.style.cssText="font-weight:700;cursor:pointer;padding:6px 0";
-    det.appendChild(sum);
-    const box=document.createElement("div"); box.className="chips";
-    groups[g].forEach(it=>box.appendChild(chip(it, cfg.units_to_send.includes(it.name), (item,on)=>toggleIn(cfg.units_to_send, item.name, on))));
-    det.appendChild(box); fighters.appendChild(det);
-  });
+  tierSection(fighters, catalog.filter(i=>i.kind==="char"), TIER_ORDER,
+    it=>cfg.units_to_send.includes(it.name),
+    (it,on)=>toggleIn(cfg.units_to_send, it.name, on));
   const pets=document.getElementById("pets"); pets.innerHTML="";
-  const pbox=document.createElement("div"); pbox.className="chips";
-  catalog.filter(i=>i.kind==="pet").forEach(it=>pbox.appendChild(chip(it, cfg.pets_to_send.includes(it.name), (item,on)=>toggleIn(cfg.pets_to_send, item.name, on))));
-  pets.appendChild(pbox);
+  tierSection(pets, catalog.filter(i=>i.kind==="pet"), TIER_ORDER,
+    it=>cfg.pets_to_send.includes(it.name),
+    (it,on)=>toggleIn(cfg.pets_to_send, it.name, on));
   const gear=document.getElementById("gear"); gear.innerHTML="";
   const gbox=document.createElement("div"); gbox.className="chips";
-  catalog.filter(i=>i.kind==="gear").forEach(it=>{
-    const checked=cfg.gear_rarities_to_send.includes(it.rarity);
-    const lab=document.createElement("label");
-    lab.className="chip"+(checked?" on":"")+(!it.tradeable?" off":"");
-    const cb=document.createElement("input"); cb.type="checkbox"; cb.checked=checked; cb.disabled=!it.tradeable; cb.style.marginRight="6px";
-    cb.onchange=()=>{toggleIn(cfg.gear_rarities_to_send, it.rarity, cb.checked); lab.classList.toggle("on", cb.checked);};
-    lab.appendChild(cb); lab.appendChild(document.createTextNode(it.name+" "));
-    const pill=document.createElement("span"); pill.className="pill"; pill.textContent=rarityLabel(it); lab.appendChild(pill);
-    if(it.note){const s=document.createElement("span"); s.className="muted"; s.textContent=" · "+it.note; lab.appendChild(s);}
-    gbox.appendChild(lab);
+  GEAR_ORDER.forEach(tier=>{
+    const it=catalog.find(i=>i.kind==="gear" && i.tier===tier);
+    if(!it) return;
+    gbox.appendChild(chip(it, cfg.gear_rarities_to_send.includes(it.rarity),
+      (item,on)=>toggleIn(cfg.gear_rarities_to_send, item.rarity, on)));
   });
   gear.appendChild(gbox);
   const stacks=document.getElementById("stacks"); stacks.innerHTML="";
   const sbox=document.createElement("div"); sbox.className="chips";
-  catalog.filter(i=>i.kind==="stack").forEach(it=>sbox.appendChild(chip(it, cfg.stacks_to_send.includes(it.name), (item,on)=>toggleIn(cfg.stacks_to_send, item.name, on))));
+  catalog.filter(i=>i.kind==="stack").forEach(it=>sbox.appendChild(chip(it, cfg.stacks_to_send.includes(it.name),
+    (item,on)=>toggleIn(cfg.stacks_to_send, item.name, on))));
   stacks.appendChild(sbox);
 }
 function render(){
@@ -119,11 +94,17 @@ function render(){
   document.getElementById("maxSenders").value=cfg.max_senders;
   const lt=document.getElementById("leaveToggle"); lt.classList.toggle("on", !!cfg.leave_when_nothing_to_trade);
   lt.onclick=()=>{cfg.leave_when_nothing_to_trade=!cfg.leave_when_nothing_to_trade; lt.classList.toggle("on", cfg.leave_when_nothing_to_trade);};
+  const noRecv=!cfg.main_receiver && !(cfg.extra_receivers||[]).length;
+  document.getElementById("noReceiver").hidden=!noRecv;
+  const selected=(cfg.units_to_send||[]).length+(cfg.pets_to_send||[]).length+(cfg.gear_rarities_to_send||[]).length+(cfg.stacks_to_send||[]).length;
+  document.getElementById("readyLine").textContent=(!noRecv && selected>0)?"Ready.":"Not ready.";
   renderCatalog();
 }
 async function loadAll(){
   const [c, cat]=await Promise.all([fetch("/api/v1/config").then(r=>r.json()), fetch("/api/catalog").then(r=>r.json())]);
-  cfg=c; catalog=cat.items||[]; render();
+  cfg=c.config||c; catalog=cat.items||[];
+  (cat.tiers||[]).forEach(t=>tierColors[t.name]=t.color);
+  render();
 }
 document.getElementById("save").onclick=async()=>{
   cfg.main_receiver=document.getElementById("main").value.trim();
@@ -131,7 +112,7 @@ document.getElementById("save").onclick=async()=>{
   cfg.max_senders=parseInt(document.getElementById("maxSenders").value,10);
   const r=await fetch("/api/v1/config",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(cfg)});
   const msg=document.getElementById("msg");
-  if(r.ok){cfg=await r.json(); render(); msg.innerHTML='<p class="ok">Saved.</p>';}
+  if(r.ok){const d=await r.json(); cfg=d.config||d; render(); msg.innerHTML='<p class="ok">Saved.</p>';}
   else{const e=await r.json(); msg.innerHTML=`<p class="err">${e.error||"Save failed"}</p>`;}
 };
 document.getElementById("reset").onclick=async()=>{

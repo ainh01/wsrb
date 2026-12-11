@@ -29,7 +29,8 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 func (s *Store) handleConfig(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		writeJSON(w, http.StatusOK, s.GetConfig())
+		cfg := s.GetConfig()
+		writeJSON(w, http.StatusOK, map[string]any{"config": cfg, "ready": ConfigReady(cfg)})
 	case http.MethodPut:
 		var c Config
 		if !decodeJSON(w, r, &c) {
@@ -39,7 +40,8 @@ func (s *Store) handleConfig(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		writeJSON(w, http.StatusOK, s.GetConfig())
+		cfg := s.GetConfig()
+		writeJSON(w, http.StatusOK, map[string]any{"config": cfg, "ready": ConfigReady(cfg)})
 	default:
 		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
@@ -52,29 +54,30 @@ func (s *Store) handleReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Reset()
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "config": s.GetConfig()})
+	cfg := s.GetConfig()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "config": cfg, "ready": ConfigReady(cfg)})
 }
 
-// GET /api/catalog — the real picker data. UI renders straight from this.
+// GET /api/catalog — the picker data. UI renders straight from this.
 func (s *Store) handleCatalog(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"items": ItemCatalog(),
-		"rules": map[string]any{
-			"trade_gear_min":            4,
-			"char_needs_dupe":           true,
-			"char_tradeable_max_rarity": 3,
-			"char_limited_tradeable":    true,
-			"born_tradeable":            false,
-			"pet_needs_unequipped":      true,
-			"gear_needs_unworn":         true,
-			"auction_min_level":         50,
-			"auction_min_gear_rarity":   5,
-			"level_gate":                false,
-			"note":                      "Level 25 is only an achievement (Meta.lv25), not a trade requirement.",
+		"items":         ItemCatalog(),
+		"all_tradeable": true,
+		"group_by":      "rarity",
+		"sort":          "rarity_desc",
+		"tiers": []map[string]any{
+			{"name": "Divine", "color": "FF96DC"},
+			{"name": "Secret", "color": "C496FF"},
+			{"name": "Limited", "color": "3CEBC8"},
+			{"name": "Mythic", "color": "FF466E"},
+			{"name": "Legendary", "color": "FFC42E"},
+			{"name": "Epic", "color": "C460FF"},
+			{"name": "Rare", "color": "56AAFF"},
+			{"name": "Item", "color": "FFFFFF"},
 		},
 	})
 }
@@ -178,7 +181,11 @@ func (s *Store) handleSenderRegister(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "username is required")
 		return
 	}
-	b, snd, _ := s.RegisterSender(in.Username)
+	b, snd, errStr := s.RegisterSender(in.Username)
+	if errStr != "" {
+		writeErr(w, http.StatusBadRequest, errStr)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"batch": b, "sender": snd})
 }
 
@@ -239,6 +246,7 @@ func (s *Store) handleSenderPoll(w http.ResponseWriter, r *http.Request) {
 		"receiver": receiver,
 		"action":   action,
 		"trade": map[string]any{
+			"ready":                       ConfigReady(cfg),
 			"wanted":                      wanted,
 			"have_to_trade":               have,
 			"units_to_send":               cfg.UnitsToSend,

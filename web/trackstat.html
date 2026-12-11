@@ -21,7 +21,7 @@
 </div>
 <script>
 let lastCall = 0;
-function metaText(m){ if(!m) return ""; const parts=[]; for(const k of ["skin","enchant","mutation"]) if(m[k]) parts.push(k+": "+m[k]); if(m.smith_pending) parts.push("smith_pending"); return parts.join(", "); }
+function metaText(m){ if(!m) return ""; const parts=[]; for(const k of ["skin","enchant","mutation"]) if(m[k]) parts.push(k+": "+m[k]); return parts.join(", "); }
 function render(results){
   const el=document.getElementById("results");
   if(!results || !results.length){ el.innerHTML='<div class="card empty">Nothing tracked yet.</div>'; return; }
@@ -33,9 +33,9 @@ function render(results){
       const meta=metaText(it.meta);
       const isSecret=(it.kind==="char"&&it.rarity===8)||(it.kind==="pet"&&it.rarity===5)||(it.kind==="gear"&&it.rarity===7);
       const isDivine=(it.kind==="char"&&it.rarity===9)||(it.kind==="pet"&&it.rarity===6)||(it.kind==="gear"&&it.rarity===8);
-      return `<div class="item"><span><b>${it.item} x${it.quantity}</b> <span class="pill ${isDivine?"divine":isSecret?"secret":""}">${isDivine?"Divine":isSecret?"Secret":"R"+it.rarity}</span>${it.star_rank?` <span class="pill">★${it.star_rank}</span>`:""}${meta?` <span class="muted">${meta}</span>`:""}${!it.tradeable?` <span class="pill">not tradeable</span>`:""}${it.equipped?` <span class="pill">equipped</span>`:""}</span><span class="muted">${it.value?("value "+it.value+" each"):""}</span></div>`;
+      return `<div class="item"><span><b>${it.item} x${it.quantity}</b> <span class="pill ${isDivine?"divine":isSecret?"secret":""}">${isDivine?"Divine":isSecret?"Secret":"R"+it.rarity}</span>${it.star_rank?` <span class="pill">★${it.star_rank}</span>`:""}${meta?` <span class="muted">${meta}</span>`:""}${it.tradeable?` <span class="pill">tradeable</span>`:""}</span><span class="muted">${it.value?("value "+it.value+" each"):""}</span></div>`;
     }).join("")).join("");
-    return `<div class="card"><h2>${r.username} <span class="badge">${t.tradeable?"tradeable":"not tradeable"}</span></h2>
+    return `<div class="card"><h2>${r.username} ${t.tradeable?`<span class="badge">tradeable</span>`:""}</h2>
     <p class="muted">Job ${t.jobid||"—"} · ${t.currentplayer}/${t.maxplayer} players · ${t.total_items} items · total value ${t.total_value} · ${t.has_secret?"has Secret · ":""}${t.has_divine?"has Divine · ":""}posted ${new Date(t.post_ts).toLocaleString()}${t.client_version?` · ${t.client_version}`:""}${t.executor?` · ${t.executor}`:""}</p>${groups||'<p class="muted">No items in this track.</p>'}</div>`;
   }).join("");
 }

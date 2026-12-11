@@ -43,31 +43,26 @@ To rebuild after a code change, run the same one-liner again.
 ## Catalog — real game data, no free text
 
 `GET /api/catalog` returns every selectable item, built from
-`mygame/ReplicatedStorage` in `catalog.go`: 91 fighters (Rosters 1–8,
-healers, tanks, limited, born), 29 pets, 13 stacks (PET EGG, BEAST EGG,
-loot bags, tokens, keys, vouchers), 8 gear rarities. The config page
-renders its picker straight from this endpoint — checkbox + name +
-rarity chip + tradeable flag, no input box for item names anywhere.
+`mygame/ReplicatedStorage` in `catalog.go`: 74 fighters, 28 pets,
+13 stacks (PET EGG, BEAST EGG, loot bags, tokens, keys, vouchers),
+5 gear tiers. Every item in it can be traded. The config page renders
+its picker straight from this endpoint — checkbox + name + tier chip,
+grouped by tier, rarest first. No input box for item names anywhere.
 
 Config fields: `units_to_send` (char names), `pets_to_send` (pet names),
 `gear_rarities_to_send` (ints 4..8), `stacks_to_send` (e.g. `BEAST EGG`).
-`PUT /api/v1/config` rejects any name not in the catalog, any
-non-tradeable selection, and any gear rarity outside 4..8, naming the
-offender. Default config is empty except legal defaults: gear `[7,8]`
-(Secret, Divine) and stacks `["BEAST EGG"]`.
+`PUT /api/v1/config` rejects any name not in the catalog, naming the
+offender. Default config is empty: no receivers, nothing selected.
+An empty config is legal and sends nothing.
 
-Trade rules that gate the picker and the live manifest:
-- No level gate. Level 25 is only an achievement, never a requirement.
-- Gear: tradeable from Legendary (rarity 4) up, unworn, not smith-pending.
-  Auction separately needs level 50 and Mythic+ gear.
-- Char: tradeable iff rarity 1–3, or rarity 4 and limited. Born
-  Secret / Divine chars (Soul King, Crimson Lioness, Number One Hero,
-  Final Moon Fang, Absolute Despair) are NOT tradeable, and a char also
-  needs a duplicate (count ≥ 2).
-- Pet: must be unequipped. Account also blocked by region lock / busy flag.
-- `tradeManifest` matches kind+name against the selection, then applies
-  those live rules. A selected item the sender does not own just
-  produces nothing.
+`GET /api/v1/config` returns `{"config": {...}, "ready": true|false}`.
+`ready` is true only when at least one receiver is set and at least
+one item is selected. It never blocks a PUT. The sender poll payload
+carries the same `ready` flag in its `trade` object.
+
+`tradeManifest` matches kind+name against the selection. Selection is
+the sole gate: if it is selected, it goes in `have`. A selected item
+the sender does not own just produces nothing.
 
 ## Trade to Main
 
@@ -100,22 +95,21 @@ Executors post scans; the frontend only asks for the accounts it shows.
   track + stacked items per requested username, in one call. Accounts never
   asked for are never sent, so the page does not lag with all accounts.
   `GET /api/v1/trackstat?usernames=a,b` does the same for a quick check.
-- `tradeable` (account) = at least one item passes the tradeable rule
-  (gear rarity ≥ 4 / char tradeable, not equipped, not locked, not
-  `smith_pending`) and the account is not blocked; the reason is in
-  `trade_block_reason`. Per-item `tradeable` is stored separately.
+- `tradeable` (account) = at least one item in the latest track is in
+  the catalog. Per-item `tradeable` is stored separately, and is also
+  "kind+name is in the catalog".
 - In RAM, at most 20 tracks per user and 10,000 server polls are kept.
 
 Demo seed (in-memory only, posted through the real stacking path):
-`DemoFarmer01` (Silver Assassin x2, Wish Dragon x1, BEAST EGG x3, Secret gear x1)
-and `DemoFarmer02` (Cursed Queen x2, Ten-Tails x3, Bald Hero x4, Soul King x1).
+`DemoFarmer01` (Silver Assassin x1, Wish Dragon x1, BEAST EGG x3, Divine gear x1)
+and `DemoFarmer02` (Cursed Queen x2, Ten-Tails x3, Bald Hero x4).
 Type them on `/trackstat` or use “Fill demo accounts”.
 
 ## API
 
 ```
 GET  /api/catalog                          # real catalog + trade rules for the picker
-GET  /api/v1/config
+GET  /api/v1/config                          # {"config": {...}, "ready": bool}
 PUT  /api/v1/config
 POST /api/v1/reset                          # wipe all RAM data, config back to defaults
 GET  /api/v1/receivers

@@ -4,24 +4,24 @@ import "testing"
 
 func TestStackItems(t *testing.T) {
 	in := []TrackItem{
-		{Item: "Hero Of Academa", Kind: "char", Rarity: 7, Quantity: 50, Value: 120},
-		{Item: "Hero Of Academa", Kind: "char", Rarity: 7, Quantity: 30, Value: 120},
-		{Item: "Hero Of Academa", Kind: "char", Rarity: 7, Quantity: 19, Value: 120},
-		{Item: "Phoenix", Kind: "pet", Rarity: 6, Quantity: 1, Value: 850},
+		{Item: "Silver Assassin", Kind: "char", Rarity: 2, Quantity: 50, Value: 120},
+		{Item: "Silver Assassin", Kind: "char", Rarity: 2, Quantity: 30, Value: 120},
+		{Item: "Silver Assassin", Kind: "char", Rarity: 2, Quantity: 19, Value: 120},
+		{Item: "Wish Dragon", Kind: "pet", Rarity: 6, Quantity: 1, Value: 850},
 		// Same name, different meta = different variant, must NOT stack.
-		{Item: "Phoenix", Kind: "pet", Rarity: 6, Quantity: 2, Value: 850, Meta: map[string]any{"skin": "gold"}},
+		{Item: "Wish Dragon", Kind: "pet", Rarity: 6, Quantity: 2, Value: 850, Meta: map[string]any{"skin": "gold"}},
 		// Same name, different rarity = different variant.
-		{Item: "Phoenix", Kind: "pet", Rarity: 7, Quantity: 3, Value: 900},
+		{Item: "Wish Dragon", Kind: "pet", Rarity: 5, Quantity: 3, Value: 900},
 	}
 	out := stackItems(in)
 	if len(out) != 4 {
 		t.Fatalf("expected 4 stacked rows, got %d: %+v", len(out), out)
 	}
-	if out[0].Item != "Hero Of Academa" || out[0].Quantity != 99 {
-		t.Fatalf("Hero should stack to x99, got %+v", out[0])
+	if out[0].Item != "Silver Assassin" || out[0].Quantity != 99 {
+		t.Fatalf("Silver Assassin should stack to x99, got %+v", out[0])
 	}
 	if out[0].Value != 99*120 {
-		t.Fatalf("Hero total value should be 11880, got %d", out[0].Value)
+		t.Fatalf("Silver Assassin total value should be 11880, got %d", out[0].Value)
 	}
 }
 
@@ -59,8 +59,8 @@ func TestUpdateConfigValidation(t *testing.T) {
 	}
 	c = base
 	c.MainReceiver = ""
-	if err := s.UpdateConfig(c); err == nil {
-		t.Errorf("empty main_receiver should be rejected")
+	if err := s.UpdateConfig(c); err != nil {
+		t.Errorf("empty main_receiver should be accepted: %v", err)
 	}
 }
 
@@ -69,17 +69,17 @@ func TestPostTrackStacksAndDerives(t *testing.T) {
 	tr := s.postTrack(TrackInput{
 		Username: "TestStack", JobID: "job-9", CurrentPlayer: 10, MaxPlayer: 24,
 		Items: []TrackItem{
-			{Item: "Hero Of Academa", Kind: "char", Rarity: 7, Quantity: 50, Value: 120, Tradeable: true},
-			{Item: "Hero Of Academa", Kind: "char", Rarity: 7, Quantity: 49, Value: 120, Tradeable: true},
-			{Item: "Phoenix", Kind: "pet", Rarity: 6, Quantity: 1, Value: 850, Tradeable: true},
-			{Item: "Soul King", Kind: "char", Rarity: 9, Quantity: 1, Value: 5000, Tradeable: true},
+			{Item: "Silver Assassin", Kind: "char", Rarity: 2, Quantity: 50, Value: 120, Tradeable: true},
+			{Item: "Silver Assassin", Kind: "char", Rarity: 2, Quantity: 49, Value: 120, Tradeable: true},
+			{Item: "Wish Dragon", Kind: "pet", Rarity: 6, Quantity: 1, Value: 850, Tradeable: true},
+			{Item: "Cursed Queen", Kind: "pet", Rarity: 5, Quantity: 1, Value: 2500, Tradeable: true},
 		},
 	})
 	if tr.TotalItems != 101 {
 		t.Errorf("total_items = %d, want 101", tr.TotalItems)
 	}
-	if !tr.HasDivine || tr.HasSecret {
-		t.Errorf("has_divine=%v has_secret=%v, want true/false", tr.HasDivine, tr.HasSecret)
+	if !tr.HasDivine || !tr.HasSecret {
+		t.Errorf("has_divine=%v has_secret=%v, want true/true", tr.HasDivine, tr.HasSecret)
 	}
 	if !tr.Tradeable {
 		t.Errorf("track should be tradeable")
@@ -89,7 +89,7 @@ func TestPostTrackStacksAndDerives(t *testing.T) {
 		t.Fatalf("expected 3 stacked items, got %d", len(items))
 	}
 	if items[0].Quantity != 99 {
-		t.Errorf("Hero should be x99, got x%d", items[0].Quantity)
+		t.Errorf("Silver Assassin should be x99, got x%d", items[0].Quantity)
 	}
 }
 
@@ -104,7 +104,7 @@ func TestQueryTrackstatOnlyRequested(t *testing.T) {
 	}
 	res = s.QueryTrackstat([]string{"DemoFarmer01", "Nobody123", "DemoFarmer01"})
 	if len(res) != 2 {
-		t.Fatalf("duplicate + unknown should give 2 results, got %d", len(res))
+		t.Fatalf("repeat + unknown should give 2 results, got %d", len(res))
 	}
 	if res[1].Found {
 		t.Errorf("Nobody123 should be found=false")
@@ -115,8 +115,19 @@ func TestQueryTrackstatOnlyRequested(t *testing.T) {
 	}
 }
 
+func setReceivers(t *testing.T, s *Store, main string, extras ...string) {
+	t.Helper()
+	c := s.GetConfig()
+	c.MainReceiver = main
+	c.ExtraReceivers = extras
+	if err := s.UpdateConfig(c); err != nil {
+		t.Fatalf("set receivers: %v", err)
+	}
+}
+
 func TestBatchFullThenNextReceiver(t *testing.T) {
 	s := NewStore()
+	setReceivers(t, s, "YoOliviaMiller66061", "ItsWilliamMiller424")
 	s.ReceiverHeartbeat("YoOliviaMiller66061", "job-main", 18) // cap 6
 	var first, seventh *Batch
 	for i := 1; i <= 7; i++ {
@@ -141,6 +152,7 @@ func TestBatchFullThenNextReceiver(t *testing.T) {
 
 func TestDisconnectReRegistersNewBatch(t *testing.T) {
 	s := NewStore()
+	setReceivers(t, s, "YoOliviaMiller66061")
 	b, _, _ := s.RegisterSender("S1")
 	if _, err := s.StartBatch(b.ReceiverUsername, b.ID); err != nil {
 		t.Fatalf("start: %v", err)
@@ -154,8 +166,17 @@ func TestDisconnectReRegistersNewBatch(t *testing.T) {
 	}
 }
 
+func TestRegisterSenderNoReceiver(t *testing.T) {
+	s := NewStore() // default config has no receiver
+	b, _, errStr := s.RegisterSender("S1")
+	if b != nil || errStr == "" {
+		t.Fatalf("register with no receiver should fail, got batch=%v err=%q", b, errStr)
+	}
+}
+
 func TestResetClearsAll(t *testing.T) {
 	s := NewStore() // seeds DemoFarmer01 / DemoFarmer02
+	setReceivers(t, s, "YoOliviaMiller66061")
 	s.ReceiverHeartbeat("YoOliviaMiller66061", "job-main", 18)
 	s.RegisterSender("S1")
 	if len(s.ListBatches()) == 0 {
@@ -185,32 +206,90 @@ func TestResetClearsAll(t *testing.T) {
 }
 
 func TestCatalog(t *testing.T) {
+	items := ItemCatalog()
 	byName := map[string]CatalogItem{}
-	for _, it := range ItemCatalog() {
+	kindOrder := map[string]int{"char": 0, "pet": 1, "gear": 2, "stack": 3}
+	prevKind, prevRarity, prevName := "", 0, ""
+	for _, it := range items {
+		if it.Kind == "" || it.Name == "" || it.Tier == "" {
+			t.Fatalf("catalog item missing a field: %+v", it)
+		}
 		if _, dup := byName[it.Name]; dup {
-			t.Errorf("duplicate catalog name %q", it.Name)
+			t.Errorf("repeated catalog name %q", it.Name)
 		}
 		byName[it.Name] = it
+		// Sorted: kind order, rarity desc, name A-Z.
+		if kindOrder[it.Kind] < kindOrder[prevKind] {
+			t.Errorf("catalog out of kind order at %q", it.Name)
+		}
+		if it.Kind == prevKind {
+			if it.Rarity > prevRarity {
+				t.Errorf("catalog rarity not descending at %q", it.Name)
+			}
+			if it.Rarity == prevRarity && it.Name < prevName {
+				t.Errorf("catalog name not A-Z at %q", it.Name)
+			}
+		}
+		prevKind, prevRarity, prevName = it.Kind, it.Rarity, it.Name
 	}
-	check := func(name string, rarity int, tradeable bool) {
+	check := func(name string, rarity int, tier string) {
 		it, ok := byName[name]
 		if !ok {
 			t.Fatalf("catalog missing %q", name)
 		}
-		if it.Rarity != rarity || it.Tradeable != tradeable {
-			t.Errorf("%s: rarity=%d tradeable=%v, want %d/%v", name, it.Rarity, it.Tradeable, rarity, tradeable)
+		if it.Rarity != rarity || it.Tier != tier {
+			t.Errorf("%s: rarity=%d tier=%s, want %d/%s", name, it.Rarity, it.Tier, rarity, tier)
 		}
 	}
-	check("Soul King", 9, false)       // born Divine — NOT tradeable
-	check("Crimson Lioness", 8, false) // born Secret
-	check("Shadow Hunter", 4, false)   // Mythic, not limited
-	check("White Hawk", 4, true)       // Mythic, limited
-	check("Silver Assassin", 2, true)
-	check("Wish Dragon", 6, true)
-	check("Cursed Queen", 5, true)
-	check("Ten-Tails", 5, true)
-	if len(ItemCatalog()) < 130 {
-		t.Errorf("catalog has %d items, expected 130+", len(ItemCatalog()))
+	check("White Hawk", 4, "Mythic")
+	check("Silver Assassin", 2, "Epic")
+	check("Wish Dragon", 6, "Divine")
+	check("Cursed Queen", 5, "Secret")
+	check("Ten-Tails", 5, "Secret")
+	check("Divine", 8, "Divine")
+	check("Legendary", 4, "Legendary")
+	for _, gone := range []string{"Soul King", "Crimson Lioness", "Absolute Despair", "Shadow Hunter", "Phantom Knight", "Common", "Rare", "Epic"} {
+		if _, ok := byName[gone]; ok && gone != "Rare" && gone != "Epic" {
+			t.Errorf("catalog should not contain %q", gone)
+		}
+	}
+	// Gear must start at Legendary (rarity 4).
+	for _, it := range items {
+		if it.Kind == "gear" && it.Rarity < 4 {
+			t.Errorf("gear %q has rarity %d, want >= 4", it.Name, it.Rarity)
+		}
+	}
+	// First item of each kind is the rarest of that kind.
+	first := map[string]int{}
+	for _, it := range items {
+		if _, ok := first[it.Kind]; !ok {
+			first[it.Kind] = it.Rarity
+		}
+	}
+	if first["char"] != 4 || first["pet"] != 6 || first["gear"] != 8 || first["stack"] != 0 {
+		t.Errorf("first-of-kind rarities = %+v, want char 4, pet 6, gear 8, stack 0", first)
+	}
+	counts := map[string]int{}
+	for _, it := range items {
+		counts[it.Kind]++
+	}
+	if counts["gear"] != 5 || counts["stack"] != 13 || counts["pet"] != 28 {
+		t.Errorf("counts = %+v, want gear 5, stack 13, pet 28", counts)
+	}
+}
+
+func TestConfigReady(t *testing.T) {
+	if ConfigReady(defaultConfig()) {
+		t.Errorf("empty config should not be ready")
+	}
+	c := defaultConfig()
+	c.MainReceiver = "Someone"
+	if ConfigReady(c) {
+		t.Errorf("receiver with no items should not be ready")
+	}
+	c.UnitsToSend = []string{"Silver Assassin"}
+	if !ConfigReady(c) {
+		t.Errorf("receiver + one item should be ready")
 	}
 }
 
@@ -231,6 +310,12 @@ func TestUpdateConfigRejectsCatalog(t *testing.T) {
 			t.Errorf("case %d should be rejected: %+v", i, c)
 		}
 	}
+	// Forged name must name the offender.
+	c := base
+	c.UnitsToSend = []string{"NotARealChar"}
+	if err := s.UpdateConfig(c); err == nil || err.Error() != `char "NotARealChar" is not in the catalog` {
+		t.Errorf("forged name error = %v, want char \"NotARealChar\" is not in the catalog", err)
+	}
 	good := base
 	good.UnitsToSend = []string{"Silver Assassin", "Bald Hero"}
 	good.PetsToSend = []string{"Wish Dragon"}
@@ -239,55 +324,52 @@ func TestUpdateConfigRejectsCatalog(t *testing.T) {
 	if err := s.UpdateConfig(good); err != nil {
 		t.Errorf("legal config should be accepted: %v", err)
 	}
+	// Empty config is legal.
+	if err := s.UpdateConfig(defaultConfig()); err != nil {
+		t.Errorf("empty config should be accepted: %v", err)
+	}
+	// Empty strings and repeats in extra_receivers are dropped, not rejected.
+	c = base
+	c.ExtraReceivers = []string{"", "  ", "A", "a", "B"}
+	if err := s.UpdateConfig(c); err != nil {
+		t.Errorf("extras with blanks/repeats should be accepted: %v", err)
+	}
+	if got := s.GetConfig().ExtraReceivers; len(got) != 2 {
+		t.Errorf("extras after clean = %v, want 2", got)
+	}
 }
 
 func TestTradeManifest(t *testing.T) {
 	s := NewStore()
-	// Default config: gear [7,8] + BEAST EGG only.
-	_, have := s.tradeManifest("DemoFarmer01")
-	names := map[string]bool{}
-	for _, it := range have {
-		names[it.Item] = true
+	// Default config is empty: nothing wanted, nothing to trade, no error.
+	wanted, have := s.tradeManifest("DemoFarmer01")
+	if len(wanted) != 0 || len(have) != 0 {
+		t.Fatalf("empty config should give empty manifest, got wanted=%d have=%d", len(wanted), len(have))
 	}
-	if !names["BEAST EGG"] || !names["Gear"] {
-		t.Fatalf("default manifest should include BEAST EGG + Gear, got %+v", have)
-	}
-	if names["Silver Assassin"] || names["Wish Dragon"] {
-		t.Fatalf("unselected items should not be in manifest, got %+v", have)
-	}
-	// Select real, legal items.
+	// Select real items.
 	c := s.GetConfig()
 	c.UnitsToSend = []string{"Silver Assassin"}
 	c.PetsToSend = []string{"Wish Dragon"}
+	c.GearRaritiesToSend = []int{8}
+	c.StacksToSend = []string{"BEAST EGG"}
 	if err := s.UpdateConfig(c); err != nil {
 		t.Fatalf("update config: %v", err)
 	}
 	_, have = s.tradeManifest("DemoFarmer01")
-	names = map[string]bool{}
+	names := map[string]bool{}
 	for _, it := range have {
 		names[it.Item] = true
 	}
-	if !names["Silver Assassin"] || !names["Wish Dragon"] || !names["BEAST EGG"] || !names["Gear"] {
-		t.Fatalf("manifest should include Silver Assassin + Wish Dragon + BEAST EGG + Gear, got %+v", have)
+	for _, want := range []string{"Silver Assassin", "Wish Dragon", "BEAST EGG", "Divine"} {
+		if !names[want] {
+			t.Fatalf("manifest should include %s, got %+v", want, have)
+		}
 	}
-	// Soul King is born and can never be selected or traded.
+	// DemoFarmer02 owns none of the selected items: empty, no error.
 	_, have = s.tradeManifest("DemoFarmer02")
-	names = map[string]bool{}
-	for _, it := range have {
-		names[it.Item] = true
-	}
-	if names["Soul King"] {
-		t.Fatalf("Soul King must never be in a manifest, got %+v", have)
-	}
-	// Duplicate rule: a char owned x1 is not tradeable, even if selected.
-	s.postTrack(TrackInput{Username: "Solo", JobID: "job-1", Items: []TrackItem{
-		{Item: "Silver Assassin", Kind: "char", Rarity: 2, Quantity: 1, Tradeable: true},
-	}})
-	_, have = s.tradeManifest("Solo")
 	if len(have) != 0 {
-		t.Fatalf("x1 char should not be in manifest (needs duplicate), got %+v", have)
+		t.Fatalf("unowned selection should give empty manifest, got %+v", have)
 	}
-	// Selected but not owned: fine, produces nothing, no error.
 	_, have = s.tradeManifest("Nobody123")
 	if len(have) != 0 {
 		t.Fatalf("sender with no track should have empty manifest, got %d", len(have))
