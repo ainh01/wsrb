@@ -43,7 +43,7 @@ To rebuild after a code change, run the same one-liner again.
 ## Catalog — real game data, no free text
 
 `GET /api/catalog` returns every selectable item, built from
-`mygame/ReplicatedStorage` in `catalog.go`: 74 fighters, 28 pets,
+`mygame/ReplicatedStorage` in `catalog.go`: 79 fighters, 28 pets,
 13 stacks (PET EGG, BEAST EGG, loot bags, tokens, keys, vouchers),
 5 gear tiers. Every item in it can be traded. The config page renders
 its picker straight from this endpoint — checkbox + name + tier chip,

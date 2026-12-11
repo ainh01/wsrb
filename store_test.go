@@ -241,6 +241,9 @@ func TestCatalog(t *testing.T) {
 			t.Errorf("%s: rarity=%d tier=%s, want %d/%s", name, it.Rarity, it.Tier, rarity, tier)
 		}
 	}
+	check("Soul King", 9, "Divine")
+	check("Crimson Lioness", 8, "Secret")
+	check("Absolute Despair", 8, "Secret")
 	check("White Hawk", 4, "Mythic")
 	check("Silver Assassin", 2, "Epic")
 	check("Wish Dragon", 6, "Divine")
@@ -248,7 +251,7 @@ func TestCatalog(t *testing.T) {
 	check("Ten-Tails", 5, "Secret")
 	check("Divine", 8, "Divine")
 	check("Legendary", 4, "Legendary")
-	for _, gone := range []string{"Soul King", "Crimson Lioness", "Absolute Despair", "Shadow Hunter", "Phantom Knight", "Common", "Rare", "Epic"} {
+	for _, gone := range []string{"Shadow Hunter", "Phantom Knight", "Common", "Rare", "Epic"} {
 		if _, ok := byName[gone]; ok && gone != "Rare" && gone != "Epic" {
 			t.Errorf("catalog should not contain %q", gone)
 		}
@@ -266,15 +269,15 @@ func TestCatalog(t *testing.T) {
 			first[it.Kind] = it.Rarity
 		}
 	}
-	if first["char"] != 4 || first["pet"] != 6 || first["gear"] != 8 || first["stack"] != 0 {
-		t.Errorf("first-of-kind rarities = %+v, want char 4, pet 6, gear 8, stack 0", first)
+	if first["char"] != 9 || first["pet"] != 6 || first["gear"] != 8 || first["stack"] != 0 {
+		t.Errorf("first-of-kind rarities = %+v, want char 9, pet 6, gear 8, stack 0", first)
 	}
 	counts := map[string]int{}
 	for _, it := range items {
 		counts[it.Kind]++
 	}
-	if counts["gear"] != 5 || counts["stack"] != 13 || counts["pet"] != 28 {
-		t.Errorf("counts = %+v, want gear 5, stack 13, pet 28", counts)
+	if counts["char"] != 79 || counts["gear"] != 5 || counts["stack"] != 13 || counts["pet"] != 28 {
+		t.Errorf("counts = %+v, want char 79, gear 5, stack 13, pet 28", counts)
 	}
 }
 
@@ -297,7 +300,6 @@ func TestUpdateConfigRejectsCatalog(t *testing.T) {
 	s := NewStore()
 	base := s.GetConfig()
 	bad := []Config{
-		{MainReceiver: base.MainReceiver, UnitsToSend: []string{"Soul King"}},
 		{MainReceiver: base.MainReceiver, UnitsToSend: []string{"NotARealChar"}},
 		{MainReceiver: base.MainReceiver, UnitsToSend: []string{"Shadow Hunter"}},
 		{MainReceiver: base.MainReceiver, PetsToSend: []string{"Phoenix"}},
@@ -317,7 +319,7 @@ func TestUpdateConfigRejectsCatalog(t *testing.T) {
 		t.Errorf("forged name error = %v, want char \"NotARealChar\" is not in the catalog", err)
 	}
 	good := base
-	good.UnitsToSend = []string{"Silver Assassin", "Bald Hero"}
+	good.UnitsToSend = []string{"Silver Assassin", "Bald Hero", "Soul King"}
 	good.PetsToSend = []string{"Wish Dragon"}
 	good.StacksToSend = []string{"BEAST EGG"}
 	good.GearRaritiesToSend = []int{4, 7, 8}

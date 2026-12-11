@@ -17,7 +17,7 @@ type CatalogItem struct {
 }
 
 func charItem(name string, rarity int) CatalogItem {
-	tier := map[int]string{1: "Rare", 2: "Epic", 3: "Legendary", 4: "Mythic"}[rarity]
+	tier := map[int]string{1: "Rare", 2: "Epic", 3: "Legendary", 4: "Mythic", 8: "Secret", 9: "Divine"}[rarity]
 	return CatalogItem{Kind: "char", Name: name, Rarity: rarity, Tier: tier}
 }
 
@@ -116,6 +116,11 @@ func ItemCatalog() []CatalogItem {
 		charItem("Water Goddess", 3),
 		charItem("Sleigh Beggy", 3),
 		charItem("Gilded Vampire", 3),
+		charItem("Absolute Despair", 8),
+		charItem("Final Moon Fang", 8),
+		charItem("Number One Hero", 8),
+		charItem("Crimson Lioness", 8),
+		charItem("Soul King", 9),
 	)
 
 	add(

@@ -838,8 +838,15 @@ func (s *Store) postTrack(in TrackInput) *Track {
 		// TrackItem.Value was set to total value by stackItems.
 		t.TotalItems += it.Quantity
 		t.TotalValue += it.Value
-		// Secret / Divine depend on kind: pet 5/6, gear 7/8.
+		// Secret / Divine depend on kind: char 8/9, pet 5/6, gear 7/8.
 		switch it.Kind {
+		case "char", "secret":
+			if it.Rarity == 8 {
+				t.HasSecret = true
+			}
+			if it.Rarity == 9 {
+				t.HasDivine = true
+			}
 		case "pet":
 			if it.Rarity == 5 {
 				t.HasSecret = true
