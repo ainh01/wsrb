@@ -55,6 +55,30 @@ func (s *Store) handleReset(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "config": s.GetConfig()})
 }
 
+// GET /api/catalog — the real picker data. UI renders straight from this.
+func (s *Store) handleCatalog(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"items": ItemCatalog(),
+		"rules": map[string]any{
+			"trade_gear_min":            4,
+			"char_needs_dupe":           true,
+			"char_tradeable_max_rarity": 3,
+			"char_limited_tradeable":    true,
+			"born_tradeable":            false,
+			"pet_needs_unequipped":      true,
+			"gear_needs_unworn":         true,
+			"auction_min_level":         50,
+			"auction_min_gear_rarity":   5,
+			"level_gate":                false,
+			"note":                      "Level 25 is only an achievement (Meta.lv25), not a trade requirement.",
+		},
+	})
+}
+
 // --- receivers ---
 
 func (s *Store) handleReceivers(w http.ResponseWriter, r *http.Request) {
@@ -217,8 +241,10 @@ func (s *Store) handleSenderPoll(w http.ResponseWriter, r *http.Request) {
 		"trade": map[string]any{
 			"wanted":                      wanted,
 			"have_to_trade":               have,
-			"items_to_send":               cfg.ItemsToSend,
+			"units_to_send":               cfg.UnitsToSend,
+			"pets_to_send":                cfg.PetsToSend,
 			"gear_rarities":               cfg.GearRaritiesToSend,
+			"stacks_to_send":              cfg.StacksToSend,
 			"leave_when_nothing_to_trade": cfg.LeaveWhenNothingToTrade,
 		},
 	})

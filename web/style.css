@@ -14,6 +14,8 @@ input:focus,textarea:focus{outline:2px solid #2563eb;border-color:#2563eb}
 .chip{padding:8px 12px;border:1.5px solid #b9c4d4;border-radius:999px;background:#f1f5f9;cursor:pointer;user-select:none}
 .chip.on{background:#dbeafe;border-color:#2563eb;color:#1d4ed8}
 .chip .x{color:#94a3b8;margin-left:6px}
+.chip.off{opacity:.55;cursor:not-allowed}
+.chip input{accent-color:#2563eb}
 .badge{display:inline-block;background:#e2e8f0;color:#475569;border-radius:999px;padding:2px 8px;font-size:12px;margin-left:8px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 button{padding:10px 16px;border-radius:10px;border:1px solid #2563eb;background:#2563eb;color:#fff;font-size:15px;cursor:pointer}

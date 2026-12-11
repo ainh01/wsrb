@@ -25,45 +25,29 @@ const (
 // fields: no private_server_links, no trade_server_retry_minutes)
 // ---------------------------------------------------------------------------
 
-type TradeItem struct {
-	Name   string `json:"name"`
-	Rarity string `json:"rarity"` // Secret | Divine
-}
-
+// Config — Trade to Main. Every selectable name must exist in ItemCatalog()
+// and be Tradeable (validated in UpdateConfig). No free-text item names.
+// Unknown JSON fields are ignored by the decoder; an empty list = send nothing.
+// No level gate: "Level 25" is only an achievement, never a requirement.
 type Config struct {
-	MainReceiver            string      `json:"main_receiver"`
-	ExtraReceivers          []string    `json:"extra_receivers"`
-	ItemsToSend             []string    `json:"items_to_send"`
-	SecretsDivineToSend     []TradeItem `json:"secrets_divine_to_send"`
-	GearRaritiesToSend      []string    `json:"gear_rarities_to_send"`
-	PetsToSend              []TradeItem `json:"pets_to_send"`
-	MaxSenders              int         `json:"max_senders"` // 1-20, default 10
-	LeaveWhenNothingToTrade bool        `json:"leave_when_nothing_to_trade"`
+	MainReceiver            string   `json:"main_receiver"`
+	ExtraReceivers          []string `json:"extra_receivers"`
+	UnitsToSend             []string `json:"units_to_send"`         // char names, e.g. ["Silver Assassin"]
+	PetsToSend              []string `json:"pets_to_send"`          // pet names, e.g. ["Wish Dragon"]
+	GearRaritiesToSend      []int    `json:"gear_rarities_to_send"` // 4..8 (Legendary..Divine)
+	StacksToSend            []string `json:"stacks_to_send"`        // e.g. ["BEAST EGG"]
+	MaxSenders              int      `json:"max_senders"`           // 1-20, default 10
+	LeaveWhenNothingToTrade bool     `json:"leave_when_nothing_to_trade"`
 }
 
 func defaultConfig() Config {
 	return Config{
-		MainReceiver:   "YoOliviaMiller66061",
-		ExtraReceivers: []string{"ItsWilliamMiller424"},
-		ItemsToSend: []string{
-			"secret_divine_fighters",
-			"beast_eggs",
-			"selected_pets_unequipped",
-			"gear_unworn",
-		},
-		SecretsDivineToSend: []TradeItem{
-			{Name: "Soul King", Rarity: "Divine"},
-			{Name: "Crimson Lioness", Rarity: "Secret"},
-			{Name: "Number One Hero", Rarity: "Secret"},
-			{Name: "Final Moon Fang", Rarity: "Secret"},
-			{Name: "Absolute Despair", Rarity: "Secret"},
-		},
-		GearRaritiesToSend: []string{"Secret", "Divine"},
-		PetsToSend: []TradeItem{
-			{Name: "Wish Dragon", Rarity: "Divine"},
-			{Name: "Cursed Queen", Rarity: "Secret"},
-			{Name: "Ten-Tails", Rarity: "Secret"},
-		},
+		MainReceiver:            "YoOliviaMiller66061",
+		ExtraReceivers:          []string{"ItsWilliamMiller424"},
+		UnitsToSend:             []string{},
+		PetsToSend:              []string{},
+		GearRaritiesToSend:      []int{7, 8}, // Secret, Divine — the only legal seeded defaults
+		StacksToSend:            []string{"BEAST EGG"},
 		MaxSenders:              10,
 		LeaveWhenNothingToTrade: true,
 	}
@@ -286,27 +270,28 @@ func NewStore() *Store {
 
 // seedDemo posts a few raw (unstacked) tracks through the real stacking
 // path, so the UI has something to show before any executor posts.
-// Hero Of Academa arrives as 50+30+19 and is stored / shown as x99.
+// All names are real catalog items. Silver Assassin arrives as 1+1 and is
+// stored / shown as x2 — a duplicate, so it is tradeable.
 func (s *Store) seedDemo() {
 	s.postTrack(TrackInput{
 		Username: "DemoFarmer01", JobID: "demo-job-01", CurrentPlayer: 12, MaxPlayer: 24,
 		ClientVersion: "demo", Executor: "demo-seed",
 		Items: []TrackItem{
-			{Item: "Hero Of Academa", Kind: "char", Rarity: 7, Quantity: 50, Value: 120, Tradeable: true},
-			{Item: "Hero Of Academa", Kind: "char", Rarity: 7, Quantity: 30, Value: 120, Tradeable: true},
-			{Item: "Hero Of Academa", Kind: "char", Rarity: 7, Quantity: 19, Value: 120, Tradeable: true},
-			{Item: "Phoenix", Kind: "pet", Rarity: 6, Quantity: 1, Value: 850, Tradeable: true},
-			{Item: "Soul King", Kind: "char", Rarity: 9, Quantity: 1, Value: 5000, Tradeable: true},
-			{Item: "Wish Dragon", Kind: "pet", Rarity: 9, Quantity: 1, Value: 4200, Tradeable: true},
+			{Item: "Silver Assassin", Kind: "char", Rarity: 2, Quantity: 1, Value: 100, Tradeable: true},
+			{Item: "Silver Assassin", Kind: "char", Rarity: 2, Quantity: 1, Value: 100, Tradeable: true},
+			{Item: "Wish Dragon", Kind: "pet", Rarity: 6, Quantity: 1, Value: 4200, Tradeable: true},
+			{Item: "BEAST EGG", Kind: "stack", Rarity: 0, Quantity: 3, Value: 50, Tradeable: true},
+			{Item: "Gear", Kind: "gear", Rarity: 7, Quantity: 1, Value: 1500, Tradeable: true},
 		},
 	})
 	s.postTrack(TrackInput{
 		Username: "DemoFarmer02", JobID: "demo-job-02", CurrentPlayer: 18, MaxPlayer: 24,
 		ClientVersion: "demo", Executor: "demo-seed",
 		Items: []TrackItem{
-			{Item: "Crimson Lioness", Kind: "char", Rarity: 8, Quantity: 2, Value: 3000, Tradeable: true},
-			{Item: "Ten-Tails", Kind: "pet", Rarity: 8, Quantity: 3, Value: 1800, Tradeable: true},
-			{Item: "Hero Of Academa", Kind: "char", Rarity: 7, Quantity: 4, Value: 120, Tradeable: true},
+			{Item: "Cursed Queen", Kind: "pet", Rarity: 5, Quantity: 2, Value: 2500, Tradeable: true},
+			{Item: "Ten-Tails", Kind: "pet", Rarity: 5, Quantity: 3, Value: 1800, Tradeable: true},
+			{Item: "Bald Hero", Kind: "char", Rarity: 3, Quantity: 4, Value: 200, Tradeable: true},
+			{Item: "Soul King", Kind: "char", Rarity: 9, Quantity: 1, Value: 5000, Tradeable: true},
 		},
 	})
 }
@@ -346,12 +331,51 @@ func (s *Store) GetConfig() Config {
 	return s.config
 }
 
-func (s *Store) UpdateConfig(c Config) error {
+// validateConfig: every selected name must exist in the catalog and be
+// Tradeable, else the error names the offender. Gear rarities must be 4..8.
+func validateConfig(c Config) error {
 	if c.MaxSenders < 1 || c.MaxSenders > 20 {
 		return fmt.Errorf("max_senders must be 1-20")
 	}
 	if strings.TrimSpace(c.MainReceiver) == "" {
 		return fmt.Errorf("main_receiver is required")
+	}
+	byKind := map[string]CatalogItem{}
+	for _, it := range ItemCatalog() {
+		byKind[it.Kind+"|"+strings.ToLower(it.Name)] = it
+	}
+	check := func(kind string, names []string) error {
+		for _, n := range names {
+			it, ok := byKind[kind+"|"+strings.ToLower(strings.TrimSpace(n))]
+			if !ok {
+				return fmt.Errorf("%s %q is not in the catalog", kind, n)
+			}
+			if !it.Tradeable {
+				return fmt.Errorf("%s %q is not tradeable (%s)", kind, n, it.Note)
+			}
+		}
+		return nil
+	}
+	if err := check("char", c.UnitsToSend); err != nil {
+		return err
+	}
+	if err := check("pet", c.PetsToSend); err != nil {
+		return err
+	}
+	if err := check("stack", c.StacksToSend); err != nil {
+		return err
+	}
+	for _, r := range c.GearRaritiesToSend {
+		if r < 4 || r > 8 {
+			return fmt.Errorf("gear rarity %d is outside 4..8 (Legendary..Divine)", r)
+		}
+	}
+	return nil
+}
+
+func (s *Store) UpdateConfig(c Config) error {
+	if err := validateConfig(c); err != nil {
+		return err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -669,68 +693,113 @@ func (s *Store) latestTrackLocked(username string) (*Track, []TrackItem) {
 	return t, items
 }
 
-func rarityName(r int) string {
-	switch r {
-	case 9:
-		return "Divine"
-	case 8:
-		return "Secret"
-	default:
-		return ""
-	}
-}
-
-func (s *Store) tradeManifest(username string) (wanted []TradeItem, have []TrackItem) {
+// tradeManifest matches kind+name against the selection, then applies the
+// live trade rules. A selected item the sender does not own is fine —
+// it just produces nothing, never an error.
+func (s *Store) tradeManifest(username string) (wanted []CatalogItem, have []TrackItem) {
 	cfg := s.config
-	wanted = append(wanted, cfg.SecretsDivineToSend...)
-	wanted = append(wanted, cfg.PetsToSend...)
+	byKind := map[string]CatalogItem{}
+	for _, it := range ItemCatalog() {
+		byKind[it.Kind+"|"+strings.ToLower(it.Name)] = it
+	}
+	for _, n := range cfg.UnitsToSend {
+		if it, ok := byKind["char|"+strings.ToLower(n)]; ok {
+			wanted = append(wanted, it)
+		}
+	}
+	for _, n := range cfg.PetsToSend {
+		if it, ok := byKind["pet|"+strings.ToLower(n)]; ok {
+			wanted = append(wanted, it)
+		}
+	}
+	for _, n := range cfg.StacksToSend {
+		if it, ok := byKind["stack|"+strings.ToLower(n)]; ok {
+			wanted = append(wanted, it)
+		}
+	}
+	for _, r := range cfg.GearRaritiesToSend {
+		for _, it := range ItemCatalog() {
+			if it.Kind == "gear" && it.Rarity == r {
+				wanted = append(wanted, it)
+			}
+		}
+	}
+
 	_, items := s.latestTrackLocked(username)
 	if len(items) == 0 {
 		return wanted, nil
 	}
-	inList := func(name string, list []TradeItem) bool {
-		for _, t := range list {
-			if strings.EqualFold(t.Name, name) {
-				return true
-			}
+	// Duplicate count per char name (TradeUI requires count >= 2 per char).
+	dupes := map[string]int{}
+	for _, it := range items {
+		if it.Kind == "char" || it.Kind == "secret" {
+			dupes[strings.ToLower(it.Item)] += it.Quantity
 		}
-		return false
 	}
-	hasCat := func(cat string) bool {
-		for _, c := range cfg.ItemsToSend {
-			if c == cat {
+	gearWanted := map[int]bool{}
+	for _, r := range cfg.GearRaritiesToSend {
+		gearWanted[r] = true
+	}
+	selected := func(kind, name string) bool {
+		var list []string
+		switch kind {
+		case "char", "secret":
+			list = cfg.UnitsToSend
+		case "pet":
+			list = cfg.PetsToSend
+		case "stack":
+			list = cfg.StacksToSend
+		default:
+			return false
+		}
+		for _, n := range list {
+			if strings.EqualFold(n, name) {
 				return true
 			}
 		}
 		return false
 	}
 	for _, it := range items {
-		if !it.Tradeable || it.Equipped || it.Locked {
+		if it.Equipped || it.Locked {
 			continue
 		}
-		want := false
-		if inList(it.Item, cfg.SecretsDivineToSend) || inList(it.Item, cfg.PetsToSend) {
-			want = true
-		}
-		if hasCat("secret_divine_fighters") && (it.Kind == "char" || it.Kind == "secret") && it.Rarity >= 8 {
-			want = true
-		}
-		if hasCat("beast_eggs") && strings.Contains(strings.ToLower(it.Item), "egg") {
-			want = true
-		}
-		if hasCat("selected_pets_unequipped") && it.Kind == "pet" && inList(it.Item, cfg.PetsToSend) {
-			want = true
-		}
-		if hasCat("gear_unworn") && it.Kind == "gear" {
-			for _, r := range cfg.GearRaritiesToSend {
-				if r == rarityName(it.Rarity) {
-					want = true
-				}
+		if it.Meta != nil {
+			if v, ok := it.Meta["smith_pending"]; ok && v == true {
+				continue
 			}
 		}
-		if want {
-			have = append(have, it)
+		switch it.Kind {
+		case "char", "secret":
+			cat, ok := byKind["char|"+strings.ToLower(it.Item)]
+			if !ok || !cat.Tradeable {
+				continue // born / Mythic non-limited / unknown — game refuses
+			}
+			if !selected("char", it.Item) {
+				continue
+			}
+			if dupes[strings.ToLower(it.Item)] < 2 {
+				continue // TradeUI needs a duplicate
+			}
+		case "pet":
+			cat, ok := byKind["pet|"+strings.ToLower(it.Item)]
+			if !ok || !cat.Tradeable {
+				continue
+			}
+			if !selected("pet", it.Item) {
+				continue
+			}
+		case "gear":
+			if it.Rarity < 4 || !gearWanted[it.Rarity] {
+				continue
+			}
+		case "stack":
+			if !selected("stack", it.Item) {
+				continue
+			}
+		default:
+			continue
 		}
+		have = append(have, it)
 	}
 	return wanted, have
 }
@@ -776,11 +845,29 @@ func (s *Store) postTrack(in TrackInput) *Track {
 		// TrackItem.Value was set to total value by stackItems.
 		t.TotalItems += it.Quantity
 		t.TotalValue += it.Value
-		if it.Rarity == 8 {
-			t.HasSecret = true
-		}
-		if it.Rarity == 9 {
-			t.HasDivine = true
+		// Secret / Divine depend on kind: char 8/9, pet 5/6, gear 7/8.
+		switch it.Kind {
+		case "char", "secret":
+			if it.Rarity == 8 {
+				t.HasSecret = true
+			}
+			if it.Rarity == 9 {
+				t.HasDivine = true
+			}
+		case "pet":
+			if it.Rarity == 5 {
+				t.HasSecret = true
+			}
+			if it.Rarity == 6 {
+				t.HasDivine = true
+			}
+		case "gear":
+			if it.Rarity == 7 {
+				t.HasSecret = true
+			}
+			if it.Rarity == 8 {
+				t.HasDivine = true
+			}
 		}
 		// Per-item tradeable: rarity >= 4 for gear, char tradeable, not worn/locked/smith.
 		tradeable := it.Tradeable
@@ -794,6 +881,15 @@ func (s *Store) postTrack(in TrackInput) *Track {
 		}
 		if it.Kind == "gear" && it.Rarity < 4 {
 			tradeable = false
+		}
+		// Catalog gate: born / Mythic non-limited chars are not tradeable,
+		// whatever the client claimed.
+		if it.Kind == "char" || it.Kind == "pet" {
+			for _, cat := range ItemCatalog() {
+				if cat.Kind == it.Kind && strings.EqualFold(cat.Name, it.Item) && !cat.Tradeable {
+					tradeable = false
+				}
+			}
 		}
 		if tradeable {
 			accountTradeable = true

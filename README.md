@@ -40,6 +40,35 @@ To rebuild after a code change, run the same one-liner again.
   (not display names), click Track. One `POST /api/v1/trackstat/query`
   returns all requested accounts.
 
+## Catalog — real game data, no free text
+
+`GET /api/catalog` returns every selectable item, built from
+`mygame/ReplicatedStorage` in `catalog.go`: 91 fighters (Rosters 1–8,
+healers, tanks, limited, born), 29 pets, 13 stacks (PET EGG, BEAST EGG,
+loot bags, tokens, keys, vouchers), 8 gear rarities. The config page
+renders its picker straight from this endpoint — checkbox + name +
+rarity chip + tradeable flag, no input box for item names anywhere.
+
+Config fields: `units_to_send` (char names), `pets_to_send` (pet names),
+`gear_rarities_to_send` (ints 4..8), `stacks_to_send` (e.g. `BEAST EGG`).
+`PUT /api/v1/config` rejects any name not in the catalog, any
+non-tradeable selection, and any gear rarity outside 4..8, naming the
+offender. Default config is empty except legal defaults: gear `[7,8]`
+(Secret, Divine) and stacks `["BEAST EGG"]`.
+
+Trade rules that gate the picker and the live manifest:
+- No level gate. Level 25 is only an achievement, never a requirement.
+- Gear: tradeable from Legendary (rarity 4) up, unworn, not smith-pending.
+  Auction separately needs level 50 and Mythic+ gear.
+- Char: tradeable iff rarity 1–3, or rarity 4 and limited. Born
+  Secret / Divine chars (Soul King, Crimson Lioness, Number One Hero,
+  Final Moon Fang, Absolute Despair) are NOT tradeable, and a char also
+  needs a duplicate (count ≥ 2).
+- Pet: must be unequipped. Account also blocked by region lock / busy flag.
+- `tradeManifest` matches kind+name against the selection, then applies
+  those live rules. A selected item the sender does not own just
+  produces nothing.
+
 ## Trade to Main
 
 Config is the wsr b.org page, minus the removed fields: no private server
@@ -65,8 +94,8 @@ Executors post scans; the frontend only asks for the accounts it shows.
   unit id, …) are ignored and never stored.
 - Stacking: same variant = one row. Variant = item + kind + rarity +
   star_rank + meta (skin / enchant / mutation). Quantity sums, so
-  `Hero Of Academa` posted as 50 + 30 + 19 is stored and shown as `x99`,
-  and `Phoenix x1` stays one row. This is what stops the store flooding.
+  `Silver Assassin` posted as 1 + 1 is stored and shown as `x2`,
+  and `Wish Dragon x1` stays one row. This is what stops the store flooding.
 - `POST /api/v1/trackstat/query` — `{"usernames": ["a", "b"]}` → latest
   track + stacked items per requested username, in one call. Accounts never
   asked for are never sent, so the page does not lag with all accounts.
@@ -78,12 +107,14 @@ Executors post scans; the frontend only asks for the accounts it shows.
 - In RAM, at most 20 tracks per user and 10,000 server polls are kept.
 
 Demo seed (in-memory only, posted through the real stacking path):
-`DemoFarmer01` (Hero Of Academa x99, Phoenix x1, Soul King x1, Wish Dragon x1)
-and `DemoFarmer02`. Type them on `/trackstat` or use “Fill demo accounts”.
+`DemoFarmer01` (Silver Assassin x2, Wish Dragon x1, BEAST EGG x3, Secret gear x1)
+and `DemoFarmer02` (Cursed Queen x2, Ten-Tails x3, Bald Hero x4, Soul King x1).
+Type them on `/trackstat` or use “Fill demo accounts”.
 
 ## API
 
 ```
+GET  /api/catalog                          # real catalog + trade rules for the picker
 GET  /api/v1/config
 PUT  /api/v1/config
 POST /api/v1/reset                          # wipe all RAM data, config back to defaults
@@ -107,8 +138,8 @@ Example — post a track, then query it:
 curl -s -X POST localhost:3032/api/v1/tracks -H 'Content-Type: application/json' -d '{
   "username": "DemoFarmer01", "jobid": "job-1", "currentplayer": 12, "maxplayer": 24,
   "items": [
-    {"item": "Hero Of Academa", "kind": "char", "rarity": 7, "quantity": 50, "value": 120, "tradeable": true},
-    {"item": "Hero Of Academa", "kind": "char", "rarity": 7, "quantity": 49, "value": 120, "tradeable": true}
+    {"item": "Silver Assassin", "kind": "char", "rarity": 2, "quantity": 1, "value": 100, "tradeable": true},
+    {"item": "Silver Assassin", "kind": "char", "rarity": 2, "quantity": 1, "value": 100, "tradeable": true}
   ]}'
 curl -s -X POST localhost:3032/api/v1/trackstat/query -H 'Content-Type: application/json' -d '{"usernames": ["DemoFarmer01"]}'
 ```

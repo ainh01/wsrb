@@ -184,19 +184,110 @@ func TestResetClearsAll(t *testing.T) {
 	}
 }
 
+func TestCatalog(t *testing.T) {
+	byName := map[string]CatalogItem{}
+	for _, it := range ItemCatalog() {
+		if _, dup := byName[it.Name]; dup {
+			t.Errorf("duplicate catalog name %q", it.Name)
+		}
+		byName[it.Name] = it
+	}
+	check := func(name string, rarity int, tradeable bool) {
+		it, ok := byName[name]
+		if !ok {
+			t.Fatalf("catalog missing %q", name)
+		}
+		if it.Rarity != rarity || it.Tradeable != tradeable {
+			t.Errorf("%s: rarity=%d tradeable=%v, want %d/%v", name, it.Rarity, it.Tradeable, rarity, tradeable)
+		}
+	}
+	check("Soul King", 9, false)       // born Divine — NOT tradeable
+	check("Crimson Lioness", 8, false) // born Secret
+	check("Shadow Hunter", 4, false)   // Mythic, not limited
+	check("White Hawk", 4, true)       // Mythic, limited
+	check("Silver Assassin", 2, true)
+	check("Wish Dragon", 6, true)
+	check("Cursed Queen", 5, true)
+	check("Ten-Tails", 5, true)
+	if len(ItemCatalog()) < 130 {
+		t.Errorf("catalog has %d items, expected 130+", len(ItemCatalog()))
+	}
+}
+
+func TestUpdateConfigRejectsCatalog(t *testing.T) {
+	s := NewStore()
+	base := s.GetConfig()
+	bad := []Config{
+		{MainReceiver: base.MainReceiver, UnitsToSend: []string{"Soul King"}},
+		{MainReceiver: base.MainReceiver, UnitsToSend: []string{"NotARealChar"}},
+		{MainReceiver: base.MainReceiver, UnitsToSend: []string{"Shadow Hunter"}},
+		{MainReceiver: base.MainReceiver, PetsToSend: []string{"Phoenix"}},
+		{MainReceiver: base.MainReceiver, StacksToSend: []string{"GOLD EGG"}},
+		{MainReceiver: base.MainReceiver, GearRaritiesToSend: []int{3}},
+		{MainReceiver: base.MainReceiver, GearRaritiesToSend: []int{9}},
+	}
+	for i, c := range bad {
+		if err := s.UpdateConfig(c); err == nil {
+			t.Errorf("case %d should be rejected: %+v", i, c)
+		}
+	}
+	good := base
+	good.UnitsToSend = []string{"Silver Assassin", "Bald Hero"}
+	good.PetsToSend = []string{"Wish Dragon"}
+	good.StacksToSend = []string{"BEAST EGG"}
+	good.GearRaritiesToSend = []int{4, 7, 8}
+	if err := s.UpdateConfig(good); err != nil {
+		t.Errorf("legal config should be accepted: %v", err)
+	}
+}
+
 func TestTradeManifest(t *testing.T) {
-	s := NewStore() // DemoFarmer01 has Soul King + Wish Dragon, both wanted
+	s := NewStore()
+	// Default config: gear [7,8] + BEAST EGG only.
 	_, have := s.tradeManifest("DemoFarmer01")
 	names := map[string]bool{}
 	for _, it := range have {
 		names[it.Item] = true
 	}
-	if !names["Soul King"] || !names["Wish Dragon"] {
-		t.Fatalf("manifest should include Soul King + Wish Dragon, got %+v", have)
+	if !names["BEAST EGG"] || !names["Gear"] {
+		t.Fatalf("default manifest should include BEAST EGG + Gear, got %+v", have)
 	}
-	if names["Hero Of Academa"] {
-		t.Fatalf("Hero Of Academa (rarity 7, not in lists) should not be in manifest")
+	if names["Silver Assassin"] || names["Wish Dragon"] {
+		t.Fatalf("unselected items should not be in manifest, got %+v", have)
 	}
+	// Select real, legal items.
+	c := s.GetConfig()
+	c.UnitsToSend = []string{"Silver Assassin"}
+	c.PetsToSend = []string{"Wish Dragon"}
+	if err := s.UpdateConfig(c); err != nil {
+		t.Fatalf("update config: %v", err)
+	}
+	_, have = s.tradeManifest("DemoFarmer01")
+	names = map[string]bool{}
+	for _, it := range have {
+		names[it.Item] = true
+	}
+	if !names["Silver Assassin"] || !names["Wish Dragon"] || !names["BEAST EGG"] || !names["Gear"] {
+		t.Fatalf("manifest should include Silver Assassin + Wish Dragon + BEAST EGG + Gear, got %+v", have)
+	}
+	// Soul King is born and can never be selected or traded.
+	_, have = s.tradeManifest("DemoFarmer02")
+	names = map[string]bool{}
+	for _, it := range have {
+		names[it.Item] = true
+	}
+	if names["Soul King"] {
+		t.Fatalf("Soul King must never be in a manifest, got %+v", have)
+	}
+	// Duplicate rule: a char owned x1 is not tradeable, even if selected.
+	s.postTrack(TrackInput{Username: "Solo", JobID: "job-1", Items: []TrackItem{
+		{Item: "Silver Assassin", Kind: "char", Rarity: 2, Quantity: 1, Tradeable: true},
+	}})
+	_, have = s.tradeManifest("Solo")
+	if len(have) != 0 {
+		t.Fatalf("x1 char should not be in manifest (needs duplicate), got %+v", have)
+	}
+	// Selected but not owned: fine, produces nothing, no error.
 	_, have = s.tradeManifest("Nobody123")
 	if len(have) != 0 {
 		t.Fatalf("sender with no track should have empty manifest, got %d", len(have))

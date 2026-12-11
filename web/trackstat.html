@@ -31,7 +31,9 @@ function render(results){
     const byKind={}; items.forEach(it=>{(byKind[it.kind]=byKind[it.kind]||[]).push(it);});
     const groups=Object.keys(byKind).map(k=>`<h3 style="text-transform:capitalize">${k} (${byKind[k].length})</h3>`+byKind[k].map(it=>{
       const meta=metaText(it.meta);
-      return `<div class="item"><span><b>${it.item} x${it.quantity}</b> <span class="pill ${it.rarity===9?"divine":it.rarity===8?"secret":""}">${it.rarity===9?"Divine":it.rarity===8?"Secret":"R"+it.rarity}</span>${it.star_rank?` <span class="pill">★${it.star_rank}</span>`:""}${meta?` <span class="muted">${meta}</span>`:""}${!it.tradeable?` <span class="pill">not tradeable</span>`:""}${it.equipped?` <span class="pill">equipped</span>`:""}</span><span class="muted">${it.value?("value "+it.value+" each"):""}</span></div>`;
+      const isSecret=(it.kind==="char"&&it.rarity===8)||(it.kind==="pet"&&it.rarity===5)||(it.kind==="gear"&&it.rarity===7);
+      const isDivine=(it.kind==="char"&&it.rarity===9)||(it.kind==="pet"&&it.rarity===6)||(it.kind==="gear"&&it.rarity===8);
+      return `<div class="item"><span><b>${it.item} x${it.quantity}</b> <span class="pill ${isDivine?"divine":isSecret?"secret":""}">${isDivine?"Divine":isSecret?"Secret":"R"+it.rarity}</span>${it.star_rank?` <span class="pill">★${it.star_rank}</span>`:""}${meta?` <span class="muted">${meta}</span>`:""}${!it.tradeable?` <span class="pill">not tradeable</span>`:""}${it.equipped?` <span class="pill">equipped</span>`:""}</span><span class="muted">${it.value?("value "+it.value+" each"):""}</span></div>`;
     }).join("")).join("");
     return `<div class="card"><h2>${r.username} <span class="badge">${t.tradeable?"tradeable":"not tradeable"}</span></h2>
     <p class="muted">Job ${t.jobid||"—"} · ${t.currentplayer}/${t.maxplayer} players · ${t.total_items} items · total value ${t.total_value} · ${t.has_secret?"has Secret · ":""}${t.has_divine?"has Divine · ":""}posted ${new Date(t.post_ts).toLocaleString()}${t.client_version?` · ${t.client_version}`:""}${t.executor?` · ${t.executor}`:""}</p>${groups||'<p class="muted">No items in this track.</p>'}</div>`;
