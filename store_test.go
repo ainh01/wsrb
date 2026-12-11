@@ -154,6 +154,36 @@ func TestDisconnectReRegistersNewBatch(t *testing.T) {
 	}
 }
 
+func TestResetClearsAll(t *testing.T) {
+	s := NewStore() // seeds DemoFarmer01 / DemoFarmer02
+	s.ReceiverHeartbeat("YoOliviaMiller66061", "job-main", 18)
+	s.RegisterSender("S1")
+	if len(s.ListBatches()) == 0 {
+		t.Fatalf("expected a batch before reset")
+	}
+	if len(s.QueryTrackstat([]string{"DemoFarmer01"})) == 0 {
+		t.Fatalf("expected demo track before reset")
+	}
+	c := s.GetConfig()
+	c.MaxSenders = 20
+	if err := s.UpdateConfig(c); err != nil {
+		t.Fatalf("update config: %v", err)
+	}
+	s.Reset()
+	if got := s.GetConfig().MaxSenders; got != 10 {
+		t.Errorf("config after reset: max_senders=%d, want 10", got)
+	}
+	if len(s.ListBatches()) != 0 || len(s.ListSenders()) != 0 {
+		t.Errorf("batches/senders should be empty after reset")
+	}
+	res := s.QueryTrackstat([]string{"DemoFarmer01", "DemoFarmer02"})
+	for _, r := range res {
+		if r.Found {
+			t.Errorf("%s should not be found after reset (demo seed must not come back)", r.Username)
+		}
+	}
+}
+
 func TestTradeManifest(t *testing.T) {
 	s := NewStore() // DemoFarmer01 has Soul King + Wish Dragon, both wanted
 	_, have := s.tradeManifest("DemoFarmer01")

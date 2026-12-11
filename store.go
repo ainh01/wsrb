@@ -311,6 +311,33 @@ func (s *Store) seedDemo() {
 	})
 }
 
+// Reset clears ALL data in RAM: config back to defaults, receivers,
+// batches, senders, users, servers, tracks, track items and server polls.
+// Unlike NewStore it does NOT re-seed the demo tracks — after a reset the
+// server is truly empty until an executor posts a track.
+func (s *Store) Reset() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.config = defaultConfig()
+	s.receivers = map[string]*Receiver{}
+	s.batches = map[string]*Batch{}
+	s.senders = map[string]*Sender{}
+	s.nextBatch = 0
+	s.users = map[int64]*User{}
+	s.usersByName = map[string]int64{}
+	s.nextUserID = 1
+	s.servers = map[string]*Server{}
+	s.tracks = map[int64]*Track{}
+	s.trackItems = map[int64]*TrackItem{}
+	s.tracksByUser = map[int64][]int64{}
+	s.itemsByTrack = map[int64][]int64{}
+	s.itemsByName = map[string][]int64{}
+	s.tracksByJob = map[string][]int64{}
+	s.serverPolls = nil
+	s.nextTrackID = 1
+	s.nextItemID = 1
+}
+
 // --- config ---
 
 func (s *Store) GetConfig() Config {

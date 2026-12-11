@@ -1,6 +1,6 @@
 # wsrb — Linux Alpine, multi-stage. No .env, no volume, RAM only.
 # Build:  docker build -t wsrb .
-# Run:    docker run --rm -p 3032:3032 --name wsrb wsrb
+# Run:    docker run -d --rm -p 3032:3032 --name wsrb wsrb
 
 FROM golang:1.23-alpine AS build
 WORKDIR /app

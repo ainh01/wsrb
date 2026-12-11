@@ -17,8 +17,11 @@ Go 1.23+ is required. The Go toolchain is not bundled in this repo.
 ## Docker (Linux Alpine)
 
 ```sh
-docker build -t wsrb . && docker run --rm -p 3032:3032 --name wsrb wsrb
+docker build -t wsrb . && docker run -d --rm -p 3032:3032 --name wsrb wsrb
 # http://localhost:3032
+# -d runs it detached, so your terminal stays free. Without -d, docker run
+# stays in the foreground showing the log, and typing ls etc. does nothing.
+# Check it: docker ps && curl -s localhost:3032/api/v1/config
 ```
 
 Multi-stage: `golang:1.23-alpine` builds a static binary, `alpine:3.20`
@@ -28,7 +31,11 @@ To rebuild after a code change, run the same one-liner again.
 
 ## Pages (same server serves front + back)
 
-- `/` — Trade to Main: config the auto-trade, live receivers / batches / senders.
+- `/` — Trade to Main: config the auto-trade. No live-state section on the
+  page. A red **Reset server** button clears all RAM data (config back to
+  defaults, receivers, batches, senders, users, servers, all tracks) — with
+  a confirm step, and it cannot be undone. It does not bring back the demo
+  seed accounts.
 - `/trackstat` — Trackstat: shows nothing by default. Enter real usernames
   (not display names), click Track. One `POST /api/v1/trackstat/query`
   returns all requested accounts.
@@ -79,6 +86,7 @@ and `DemoFarmer02`. Type them on `/trackstat` or use “Fill demo accounts”.
 ```
 GET  /api/v1/config
 PUT  /api/v1/config
+POST /api/v1/reset                          # wipe all RAM data, config back to defaults
 GET  /api/v1/receivers
 POST /api/v1/receivers/heartbeat            {username, job_id, player_count}
 GET  /api/v1/receivers/{username}/next-batch

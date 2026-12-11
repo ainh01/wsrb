@@ -34,12 +34,8 @@
 
 <div class="card"><div class="row" style="justify-content:space-between"><div><h2 style="margin:0">Leave trade server when nothing to trade</h2></div><button class="toggle on" id="leaveToggle" aria-label="leave when nothing to trade"></button></div></div>
 
-<div class="row"><button id="save">Save config</button><button class="ghost" id="reload">Reload live state</button></div>
-
-<div class="card"><h2>Live state</h2><p class="muted">Receivers, batches and senders, from the server (RAM only).</p>
-<h3>Receivers</h3><div id="receivers">—</div>
-<h3>Batches</h3><div id="batches">—</div>
-<h3>Senders</h3><div id="senders">—</div></div>
+<div class="row"><button id="save">Save config</button><button class="danger" id="reset">Reset server</button></div>
+<p class="muted">Reset server clears all data in RAM — config back to defaults, receivers, batches, senders, users, servers and all tracks. It cannot be undone.</p>
 </div>
 <script>
 const ITEM_OPTS=[["secret_divine_fighters","Secret & Divine fighters"],["beast_eggs","Beast Eggs"],["selected_pets_unequipped","Selected Pets (unequipped)"],["gear_unworn","Gear (rarities picked below, unworn)"]];
@@ -62,12 +58,6 @@ function render(){
   cfg.pets_to_send.forEach(t=>pets.appendChild(chip(`${t.name} (${t.rarity})`, true, d=>{cfg.pets_to_send=cfg.pets_to_send.filter(x=>x.name!==t.name); render();})));
 }
 async function loadCfg(){cfg=await (await fetch("/api/v1/config")).json(); render();}
-async function loadLive(){
-  const [rec,bat,sen]=await Promise.all(["/api/v1/receivers","/api/v1/batches","/api/v1/senders"].map(u=>fetch(u).then(r=>r.json())));
-  document.getElementById("receivers").innerHTML=rec.length?`<table><tr><th>Receiver</th><th>Job</th><th>Players</th><th>Free</th><th>Status</th><th>Batch</th></tr>${rec.map(r=>`<tr><td>${r.username}</td><td>${r.job_id||"—"}</td><td>${r.player_count||0}</td><td>${r.free_slots??24}</td><td>${r.status}</td><td>${r.current_batch_id||"—"}</td></tr>`).join("")}</table>`:"—";
-  document.getElementById("batches").innerHTML=bat.length?`<table><tr><th>Batch</th><th>Receiver</th><th>Status</th><th>Senders</th><th>Capacity</th></tr>${bat.map(b=>`<tr><td>${b.id}</td><td>${b.receiver_username}</td><td>${b.status}</td><td>${b.senders.map(s=>s.username+" ("+s.status+")").join(", ")||"0 — empty batch"}</td><td>${b.senders.length}/${b.capacity}</td></tr>`).join("")}</table>`:"No batches yet. A sender registering creates one.";
-  document.getElementById("senders").innerHTML=sen.length?sen.map(s=>`${s.username} — ${s.status} — ${s.batch_id||"no batch"}`).join("<br>"):"—";
-}
 document.getElementById("save").onclick=async()=>{
   cfg.main_receiver=document.getElementById("main").value.trim();
   cfg.extra_receivers=document.getElementById("extra").value.split(",").map(s=>s.trim()).filter(Boolean);
@@ -79,6 +69,12 @@ document.getElementById("save").onclick=async()=>{
 };
 document.getElementById("secretAddBtn").onclick=()=>{const v=document.getElementById("secretAdd").value.trim(); if(!v)return; cfg.secrets_divine_to_send.push({name:v,rarity:"Secret"}); document.getElementById("secretAdd").value=""; render();};
 document.getElementById("petAddBtn").onclick=()=>{const v=document.getElementById("petAdd").value.trim(); if(!v)return; cfg.pets_to_send.push({name:v,rarity:"Secret"}); document.getElementById("petAdd").value=""; render();};
-document.getElementById("reload").onclick=loadLive;
-loadCfg(); loadLive(); setInterval(loadLive, 5000);
+document.getElementById("reset").onclick=async()=>{
+  if(!confirm("Reset server? This clears ALL data in RAM — config, receivers, batches, senders and all tracks. It cannot be undone.")) return;
+  const r=await fetch("/api/v1/reset",{method:"POST"});
+  const msg=document.getElementById("msg");
+  if(r.ok){cfg=await (await fetch("/api/v1/config")).json(); render(); msg.innerHTML='<p class="ok">Server reset. All data cleared.</p>'; document.getElementById("mainChanged").hidden=true;}
+  else{msg.innerHTML='<p class="err">Reset failed.</p>';}
+};
+loadCfg();
 </script></body></html>

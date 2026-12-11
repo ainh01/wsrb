@@ -21,6 +21,7 @@ func main() {
 
 	// --- API ---
 	mux.HandleFunc("/api/v1/config", store.handleConfig)
+	mux.HandleFunc("/api/v1/reset", store.handleReset)
 	mux.HandleFunc("/api/v1/receivers", store.handleReceivers)
 	mux.HandleFunc("/api/v1/receivers/heartbeat", store.handleReceiverHeartbeat)
 	mux.HandleFunc("/api/v1/receivers/", func(w http.ResponseWriter, r *http.Request) {

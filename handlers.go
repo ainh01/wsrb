@@ -45,6 +45,16 @@ func (s *Store) handleConfig(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// POST /api/v1/reset — wipe all RAM data, config back to defaults.
+func (s *Store) handleReset(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	s.Reset()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "config": s.GetConfig()})
+}
+
 // --- receivers ---
 
 func (s *Store) handleReceivers(w http.ResponseWriter, r *http.Request) {
