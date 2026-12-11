@@ -70,12 +70,13 @@ the sender does not own just produces nothing.
 
 `GET /api/v1/whoami?username=X` answers it in one call, so an executor
 does not have to combine the config and the sender poll to work out its
-role. `role` is `receiver` (in the config: main + extras, or heartbeated
-as one), `sender` (registered as a sender, with its current `batch` if
-any), `both` (the main account is a trader too, so it can also register
-as a sender), or `neither`. The response also carries `is_receiver`,
-`is_sender`, the receiver object with its `assigned_job_id`, the sender
-object, and `ready`.
+role. It is binary: `role` is `receiver` if the username is in the
+config (main + extras, or heartbeated as one), otherwise `sender` — no
+matter who they are, whether they registered, or whether they exist at
+all. A receiver stays a receiver even if it also registers as a sender.
+The response also carries `is_receiver`, `is_sender`, the receiver
+object with its `assigned_job_id` (when a receiver), the sender object
+with its current `batch` (when a sender and registered), and `ready`.
 
 Before this endpoint, the same answer took two calls: `GET /api/v1/config`
 (main_receiver + extra_receivers = receivers) and
@@ -161,7 +162,7 @@ GET  /api/v1/receivers
 POST /api/v1/receivers/heartbeat            {username, job_id, player_count}
 GET  /api/v1/receivers/{username}/next-batch
 POST /api/v1/receivers/{username}/batches/{id}/start
-GET  /api/v1/whoami?username=X               # "am I a sender or a receiver?" -> role: receiver|sender|both|neither
+GET  /api/v1/whoami?username=X               # "am I a sender or a receiver?" -> role: receiver|sender
 POST /api/v1/senders/register               {username}
 GET  /api/v1/senders/{username}/poll        # assignment + trade manifest (config ∩ latest track)
 POST /api/v1/senders/{username}/report      {batch_id, outcome: traded|nothing_left, items_traded}

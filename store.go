@@ -462,14 +462,15 @@ func effectiveCapacity(maxSenders, playerCount int) int {
 }
 
 // WhoAmI answers "am I a sender or a receiver?" for one username.
-// Receiver = in the config (main + extras), or heartbeated as one.
-// Sender = registered as a sender. One account can be both: the main
-// account is a trader too, so it can also register as a sender.
+// Binary: a receiver is a receiver, everyone else is a sender —
+// no matter who they are, whether they registered, or whether they
+// exist at all. Receiver = in the config (main + extras), or
+// heartbeated as one.
 type WhoAmI struct {
 	Username      string    `json:"username"`
 	IsReceiver    bool      `json:"is_receiver"`
 	IsSender      bool      `json:"is_sender"`
-	Role          string    `json:"role"` // receiver | sender | both | neither
+	Role          string    `json:"role"` // receiver | sender
 	Receiver      *Receiver `json:"receiver,omitempty"`
 	Sender        *Sender   `json:"sender,omitempty"`
 	Batch         *Batch    `json:"batch,omitempty"`
@@ -487,33 +488,27 @@ func (s *Store) WhoAmI(username string) WhoAmI {
 			break
 		}
 	}
-	for name, r := range s.receivers {
-		if strings.EqualFold(name, username) {
-			out.IsReceiver = true
-			out.Receiver = r
-			out.AssignedJobID = r.AssignedJobID
-			break
+	if out.IsReceiver {
+		for name, r := range s.receivers {
+			if strings.EqualFold(name, username) {
+				out.Receiver = r
+				out.AssignedJobID = r.AssignedJobID
+				break
+			}
 		}
+		out.Role = "receiver"
+		return out
 	}
+	out.IsSender = true
+	out.Role = "sender"
 	for name, snd := range s.senders {
 		if strings.EqualFold(name, username) {
-			out.IsSender = true
 			out.Sender = snd
 			if snd.BatchID != "" {
 				out.Batch = s.batches[snd.BatchID]
 			}
 			break
 		}
-	}
-	switch {
-	case out.IsReceiver && out.IsSender:
-		out.Role = "both"
-	case out.IsReceiver:
-		out.Role = "receiver"
-	case out.IsSender:
-		out.Role = "sender"
-	default:
-		out.Role = "neither"
 	}
 	return out
 }

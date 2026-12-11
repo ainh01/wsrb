@@ -579,8 +579,9 @@ func TestWhoAmI(t *testing.T) {
 	if got := s.WhoAmI("extra1"); got.Role != "receiver" {
 		t.Fatalf("extra1 (case-insensitive) = %+v, want receiver", got)
 	}
-	if got := s.WhoAmI("Nobody"); got.Role != "neither" {
-		t.Fatalf("Nobody = %+v, want neither", got)
+	// Binary: anyone who is not a receiver is a sender, even unknown.
+	if got := s.WhoAmI("Nobody"); got.Role != "sender" || !got.IsSender || got.IsReceiver {
+		t.Fatalf("Nobody = %+v, want sender", got)
 	}
 	if _, _, errStr := s.RegisterSender("S1"); errStr != "" {
 		t.Fatalf("register: %s", errStr)
@@ -588,11 +589,11 @@ func TestWhoAmI(t *testing.T) {
 	if got := s.WhoAmI("S1"); got.Role != "sender" || !got.IsSender || got.Batch == nil {
 		t.Fatalf("S1 = %+v, want sender with a batch", got)
 	}
-	// Main is a trader too: it can also register as a sender.
+	// A receiver stays a receiver even if it also registers as a sender.
 	if _, _, errStr := s.RegisterSender("Main1"); errStr != "" {
 		t.Fatalf("register main: %s", errStr)
 	}
-	if got := s.WhoAmI("Main1"); got.Role != "both" {
-		t.Fatalf("Main1 after registering = %+v, want both", got)
+	if got := s.WhoAmI("Main1"); got.Role != "receiver" || !got.IsReceiver || got.IsSender {
+		t.Fatalf("Main1 after registering = %+v, want receiver", got)
 	}
 }
