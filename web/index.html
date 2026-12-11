@@ -1,0 +1,84 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trade to Main — wsrb</title><link rel="stylesheet" href="/style.css"></head><body>
+<div class="topbar"><span class="brand">wsrb.org</span><a class="active" href="/">Trade to Main</a><a href="/trackstat">Trackstat</a></div>
+<div class="wrap">
+<h1>Trade to Main</h1>
+<p class="sub">Automatically transfer valuable items to your main or extra receivers in a public server.</p>
+<p class="muted">Removed vs the old page: no private server link(s), no trade-server retry. Max senders is 1–20, server limit is 24.</p>
+<div id="msg"></div>
+
+<div class="card"><h2>1. Main account (username) <span class="badge" id="mainChanged" hidden>Changed</span></h2>
+<p>Your main Roblox username (not display name), Level 25+. Leave empty to disable trading.</p>
+<input type="text" id="main" placeholder="YoOliviaMiller66061">
+<p class="muted">A Roblox username: 3 to 20 letters, digits or _.</p></div>
+
+<div class="card"><h2>Extra receivers (optional usernames)</h2>
+<p>Additional Level 25 receiver usernames, comma separated. Each receiver is on its own public server.</p>
+<input type="text" id="extra" placeholder="ItsWilliamMiller424"></div>
+
+<div class="card"><h2>Items to send</h2><div class="chips" id="items"></div></div>
+
+<div class="card"><h2>Secrets &amp; Divine to send</h2><p>Default Soul King (Divine), Crimson Lioness (Secret), Number One Hero (Secret), Final Moon Fang (Secret), Absolute Despair (Secret)</p>
+<div class="chips" id="secrets"></div>
+<div class="row" style="margin-top:10px"><input type="text" id="secretAdd" placeholder="Add a fighter, e.g. Phoenix" style="flex:1"><button class="ghost" id="secretAddBtn">Add</button></div></div>
+
+<div class="card"><h2>Gear rarities to send</h2><p>Default Secret, Divine</p><div class="chips" id="rarities"></div></div>
+
+<div class="card"><h2>Pets to send</h2><p>Default Wish Dragon (Divine), Cursed Queen (Secret), Ten-Tails (Secret)</p>
+<div class="chips" id="pets"></div>
+<div class="row" style="margin-top:10px"><input type="text" id="petAdd" placeholder="Add a pet" style="flex:1"><button class="ghost" id="petAddBtn">Add</button></div></div>
+
+<div class="card"><h2>Max senders in public server at once (1–20)</h2>
+<p>Max sender accounts allowed in the public server at once. Batch is 10 at a time, or fewer if the server can't hold that many: min(10, max senders, 24 − player count).</p>
+<input type="number" id="maxSenders" min="1" max="20" value="10"></div>
+
+<div class="card"><div class="row" style="justify-content:space-between"><div><h2 style="margin:0">Leave trade server when nothing to trade</h2></div><button class="toggle on" id="leaveToggle" aria-label="leave when nothing to trade"></button></div></div>
+
+<div class="row"><button id="save">Save config</button><button class="ghost" id="reload">Reload live state</button></div>
+
+<div class="card"><h2>Live state</h2><p class="muted">Receivers, batches and senders, from the server (RAM only).</p>
+<h3>Receivers</h3><div id="receivers">—</div>
+<h3>Batches</h3><div id="batches">—</div>
+<h3>Senders</h3><div id="senders">—</div></div>
+</div>
+<script>
+const ITEM_OPTS=[["secret_divine_fighters","Secret & Divine fighters"],["beast_eggs","Beast Eggs"],["selected_pets_unequipped","Selected Pets (unequipped)"],["gear_unworn","Gear (rarities picked below, unworn)"]];
+const RARITIES=["Rare","Epic","Legendary","Secret","Divine"];
+let cfg=null;
+function chip(label, on, fn){const d=document.createElement("span");d.className="chip"+(on?" on":"");d.textContent=label;d.onclick=()=>fn(d);return d;}
+function render(){
+  document.getElementById("main").value=cfg.main_receiver||"";
+  document.getElementById("extra").value=(cfg.extra_receivers||[]).join(", ");
+  document.getElementById("maxSenders").value=cfg.max_senders;
+  const lt=document.getElementById("leaveToggle"); lt.classList.toggle("on", !!cfg.leave_when_nothing_to_trade);
+  lt.onclick=()=>{cfg.leave_when_nothing_to_trade=!cfg.leave_when_nothing_to_trade; lt.classList.toggle("on", cfg.leave_when_nothing_to_trade);};
+  const items=document.getElementById("items"); items.innerHTML="";
+  ITEM_OPTS.forEach(([v,l])=>items.appendChild(chip(l, cfg.items_to_send.includes(v), d=>{d.classList.toggle("on"); cfg.items_to_send = cfg.items_to_send.includes(v)?cfg.items_to_send.filter(x=>x!==v):[...cfg.items_to_send,v];})));
+  const sec=document.getElementById("secrets"); sec.innerHTML="";
+  cfg.secrets_divine_to_send.forEach(t=>sec.appendChild(chip(`${t.name} (${t.rarity})`, true, d=>{cfg.secrets_divine_to_send=cfg.secrets_divine_to_send.filter(x=>x.name!==t.name); render();})));
+  const rar=document.getElementById("rarities"); rar.innerHTML="";
+  RARITIES.forEach(r=>rar.appendChild(chip(r, cfg.gear_rarities_to_send.includes(r), d=>{d.classList.toggle("on"); cfg.gear_rarities_to_send=cfg.gear_rarities_to_send.includes(r)?cfg.gear_rarities_to_send.filter(x=>x!==r):[...cfg.gear_rarities_to_send,r];})));
+  const pets=document.getElementById("pets"); pets.innerHTML="";
+  cfg.pets_to_send.forEach(t=>pets.appendChild(chip(`${t.name} (${t.rarity})`, true, d=>{cfg.pets_to_send=cfg.pets_to_send.filter(x=>x.name!==t.name); render();})));
+}
+async function loadCfg(){cfg=await (await fetch("/api/v1/config")).json(); render();}
+async function loadLive(){
+  const [rec,bat,sen]=await Promise.all(["/api/v1/receivers","/api/v1/batches","/api/v1/senders"].map(u=>fetch(u).then(r=>r.json())));
+  document.getElementById("receivers").innerHTML=rec.length?`<table><tr><th>Receiver</th><th>Job</th><th>Players</th><th>Free</th><th>Status</th><th>Batch</th></tr>${rec.map(r=>`<tr><td>${r.username}</td><td>${r.job_id||"—"}</td><td>${r.player_count||0}</td><td>${r.free_slots??24}</td><td>${r.status}</td><td>${r.current_batch_id||"—"}</td></tr>`).join("")}</table>`:"—";
+  document.getElementById("batches").innerHTML=bat.length?`<table><tr><th>Batch</th><th>Receiver</th><th>Status</th><th>Senders</th><th>Capacity</th></tr>${bat.map(b=>`<tr><td>${b.id}</td><td>${b.receiver_username}</td><td>${b.status}</td><td>${b.senders.map(s=>s.username+" ("+s.status+")").join(", ")||"0 — empty batch"}</td><td>${b.senders.length}/${b.capacity}</td></tr>`).join("")}</table>`:"No batches yet. A sender registering creates one.";
+  document.getElementById("senders").innerHTML=sen.length?sen.map(s=>`${s.username} — ${s.status} — ${s.batch_id||"no batch"}`).join("<br>"):"—";
+}
+document.getElementById("save").onclick=async()=>{
+  cfg.main_receiver=document.getElementById("main").value.trim();
+  cfg.extra_receivers=document.getElementById("extra").value.split(",").map(s=>s.trim()).filter(Boolean);
+  cfg.max_senders=parseInt(document.getElementById("maxSenders").value,10);
+  const r=await fetch("/api/v1/config",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(cfg)});
+  const msg=document.getElementById("msg");
+  if(r.ok){cfg=await r.json(); render(); msg.innerHTML='<p class="ok">Saved.</p>'; document.getElementById("mainChanged").hidden=false;}
+  else{const e=await r.json(); msg.innerHTML=`<p class="err">${e.error||"Save failed"}</p>`;}
+};
+document.getElementById("secretAddBtn").onclick=()=>{const v=document.getElementById("secretAdd").value.trim(); if(!v)return; cfg.secrets_divine_to_send.push({name:v,rarity:"Secret"}); document.getElementById("secretAdd").value=""; render();};
+document.getElementById("petAddBtn").onclick=()=>{const v=document.getElementById("petAdd").value.trim(); if(!v)return; cfg.pets_to_send.push({name:v,rarity:"Secret"}); document.getElementById("petAdd").value=""; render();};
+document.getElementById("reload").onclick=loadLive;
+loadCfg(); loadLive(); setInterval(loadLive, 5000);
+</script></body></html>

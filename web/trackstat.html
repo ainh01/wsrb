@@ -1,0 +1,54 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trackstat — wsrb</title><link rel="stylesheet" href="/style.css"></head><body>
+<div class="topbar"><span class="brand">wsrb.org</span><a href="/">Trade to Main</a><a class="active" href="/trackstat">Trackstat</a></div>
+<div class="wrap">
+<h1>Trackstat</h1>
+<p class="sub">Latest scan per account. Nothing is loaded by default — add usernames, then Track.</p>
+
+<div class="card"><h2>Accounts to track</h2>
+<p>Real username, not display name. Comma separated, or one per line. 0, 1, 2 or N accounts — one API call returns all of them.</p>
+<textarea id="names" rows="3" placeholder="DemoFarmer01, DemoFarmer02"></textarea>
+<div class="row" style="margin-top:10px">
+<button id="trackBtn">Track</button>
+<button class="ghost" id="demoBtn">Fill demo accounts</button>
+<button class="ghost" id="clearBtn">Clear</button>
+<span class="muted" id="callInfo"></span>
+</div>
+<p class="muted">Items stack by variant — same item, kind, rarity, star rank and meta count as one row. Pet / gear / unit IDs are ignored, so <b>Phoenix x1</b> and <b>Hero Of Academa x99</b> stay one row each instead of flooding the list.</p>
+</div>
+
+<div id="results"><div class="card empty">Nothing tracked yet.<br>Add a username above and click Track.</div></div>
+</div>
+<script>
+let lastCall = 0;
+function metaText(m){ if(!m) return ""; const parts=[]; for(const k of ["skin","enchant","mutation"]) if(m[k]) parts.push(k+": "+m[k]); if(m.smith_pending) parts.push("smith_pending"); return parts.join(", "); }
+function render(results){
+  const el=document.getElementById("results");
+  if(!results || !results.length){ el.innerHTML='<div class="card empty">Nothing tracked yet.</div>'; return; }
+  el.innerHTML=results.map(r=>{
+    if(!r.found) return `<div class="card"><h2>${r.username}</h2><p class="err">Not found — no track posted for this username yet.</p><p class="muted">The executor has to post a track for this account first (POST /api/v1/tracks).</p></div>`;
+    const t=r.track, items=r.items||[];
+    const byKind={}; items.forEach(it=>{(byKind[it.kind]=byKind[it.kind]||[]).push(it);});
+    const groups=Object.keys(byKind).map(k=>`<h3 style="text-transform:capitalize">${k} (${byKind[k].length})</h3>`+byKind[k].map(it=>{
+      const meta=metaText(it.meta);
+      return `<div class="item"><span><b>${it.item} x${it.quantity}</b> <span class="pill ${it.rarity===9?"divine":it.rarity===8?"secret":""}">${it.rarity===9?"Divine":it.rarity===8?"Secret":"R"+it.rarity}</span>${it.star_rank?` <span class="pill">★${it.star_rank}</span>`:""}${meta?` <span class="muted">${meta}</span>`:""}${!it.tradeable?` <span class="pill">not tradeable</span>`:""}${it.equipped?` <span class="pill">equipped</span>`:""}</span><span class="muted">${it.value?("value "+it.value+" each"):""}</span></div>`;
+    }).join("")).join("");
+    return `<div class="card"><h2>${r.username} <span class="badge">${t.tradeable?"tradeable":"not tradeable"}</span></h2>
+    <p class="muted">Job ${t.jobid||"—"} · ${t.currentplayer}/${t.maxplayer} players · ${t.total_items} items · total value ${t.total_value} · ${t.has_secret?"has Secret · ":""}${t.has_divine?"has Divine · ":""}posted ${new Date(t.post_ts).toLocaleString()}${t.client_version?` · ${t.client_version}`:""}${t.executor?` · ${t.executor}`:""}</p>${groups||'<p class="muted">No items in this track.</p>'}</div>`;
+  }).join("");
+}
+document.getElementById("trackBtn").onclick=async()=>{
+  const names=document.getElementById("names").value.split(/[,\n]+/).map(s=>s.trim()).filter(Boolean);
+  const btn=document.getElementById("trackBtn"); btn.disabled=true; btn.textContent="Tracking…";
+  try{
+    const t0=performance.now();
+    const r=await fetch("/api/v1/trackstat/query",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({usernames:names})});
+    const data=await r.json(); lastCall=performance.now()-t0;
+    document.getElementById("callInfo").textContent=`1 API call · ${names.length} account(s) · ${Math.round(lastCall)} ms`;
+    render(data.results||[]);
+  }catch(e){ document.getElementById("results").innerHTML=`<div class="card"><p class="err">${e}</p></div>`; }
+  btn.disabled=false; btn.textContent="Track";
+};
+document.getElementById("demoBtn").onclick=()=>{document.getElementById("names").value="DemoFarmer01, DemoFarmer02";};
+document.getElementById("clearBtn").onclick=()=>{document.getElementById("names").value=""; document.getElementById("callInfo").textContent=""; render([]);};
+</script></body></html>
