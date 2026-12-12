@@ -515,7 +515,7 @@ func TestDirtyAndSuggest(t *testing.T) {
 	setReceivers(t, s, "Main1", "Extra1")
 	setPool(t, s)
 	// Main1 is on job-a with 20 players and 2 senders in its batch:
-	// other = 20 - 1 - 2 = 17 -> dirty, suggest the least-player free job.
+	// other = 20 - 1 - 2 = 17 >= 12 -> dirty, suggest the least-player free job.
 	s.ReceiverHeartbeat("Main1", "job-a", 20)
 	s.RegisterSender("S1")
 	s.RegisterSender("S2")
@@ -561,12 +561,12 @@ func TestNotDirtyBelowThreshold(t *testing.T) {
 	s := NewStore()
 	setReceivers(t, s, "Main1")
 	setPool(t, s)
-	s.ReceiverHeartbeat("Main1", "job-a", 18)
+	s.ReceiverHeartbeat("Main1", "job-a", 13)
 	s.RegisterSender("S1")
 	s.RegisterSender("S2")
-	s.ReceiverHeartbeat("Main1", "job-a", 18)
+	s.ReceiverHeartbeat("Main1", "job-a", 13)
 	if r := s.receivers["Main1"]; r.Dirty {
-		t.Fatalf("other = 18-1-2 = 15, should not be dirty: %+v", r)
+		t.Fatalf("other = 13-1-2 = 10, should not be dirty: %+v", r)
 	}
 }
 

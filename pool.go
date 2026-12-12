@@ -16,7 +16,7 @@ import (
 // jobIds a receiver/main can stay on. The main account is a trader too:
 // every receiver/main has exactly one jobId to stay on (AssignedJobID).
 //
-// A server is dirty when 17+ other players are in it — other players are
+// A server is dirty when 12+ other players are in it — other players are
 // everyone except the receiver/main and our senders in that server. When a
 // server is dirty the backend only SUGGESTS a better jobId
 // (SuggestedJobID); the sender/main polls the whole pool and decides
@@ -26,7 +26,7 @@ const (
 	PlaceID       = 127888232241302
 	PoolSize      = 50
 	PoolInterval  = time.Minute
-	DirtyOtherMin = 17
+	DirtyOtherMin = 12
 )
 
 var robloxServersURL = fmt.Sprintf("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100", PlaceID)
@@ -178,7 +178,7 @@ func (s *Store) hasDoingBatchLocked(username string) bool {
 // bestPoolJobLocked picks the least-player pool server that no other
 // receiver is staying on (or has already been suggested to — two receivers
 // must never be sent to the same free job) and that is not dirty on
-// arrival (playing < 17, so the other-player count there starts below the
+// arrival (playing < 12, so the other-player count there starts below the
 // dirty line). forUsername is the receiver asking: its own stay-on job
 // (except) and its own suggestion never block it.
 func (s *Store) bestPoolJobLocked(except, forUsername string) string {

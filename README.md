@@ -97,7 +97,7 @@ A failed fetch keeps the old pool and logs the error.
   The main account is a trader too, so it has one just like any receiver.
   The job a receiver reports in its heartbeat is its stay-on job; if it
   hops to a suggested job, that becomes the new stay-on job.
-- Dirty: a server is dirty when 17+ other players are in it — other
+- Dirty: a server is dirty when 12+ other players are in it — other
   players are everyone except the receiver/main and our senders in its
   current batch. When dirty, the backend only *suggests* a better job
   (`suggested_job_id`, the least-player pool server no other receiver is

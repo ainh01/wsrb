@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Trade to Main — wsrb</title><link rel="stylesheet" href="/style.css"></head><body>
-<div class="topbar"><span class="brand">wsrb.org</span><a class="active" href="/">Trade to Main</a><a href="/trackstat">Trackstat</a></div>
+<div class="topbar"><span class="brand">wsrb.org</span><a class="active" href="/">Trade to Main</a><a href="/trackstat">Trackstat</a><button id="save" style="margin-left:auto">Save config</button></div>
 <div class="wrap">
 <h1>Trade to Main</h1>
 <p class="sub">Automatically transfer items to your main or extra receivers in a public server.</p>
@@ -29,7 +29,7 @@
 
 <div class="card"><div class="row" style="justify-content:space-between"><div><h2 style="margin:0">Leave trade server when nothing to trade</h2></div><button class="toggle on" id="leaveToggle" aria-label="leave when nothing to trade"></button></div></div>
 
-<div class="row"><button id="save">Save config</button><button class="danger" id="reset">Reset server</button></div>
+<div class="row"><button class="danger" id="reset">Reset server</button></div>
 <p class="muted">Reset server clears all data in RAM — config back to defaults, receivers, batches, senders, users, servers and all tracks. It cannot be undone.</p>
 </div>
 <script>
